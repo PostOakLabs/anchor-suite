@@ -1,12 +1,18 @@
 // verify.js — verify.html working surface logic.
 // Accepts: .anchors.json, OCG artifact .json, raw .der TST, .ots file.
-// All verification is client-side. RFC 3161, Sigsum and Merkle verification is
-// offline after first load. Two paths contact the network from the browser,
-// and neither ever sends the file or its hash: a solana-memo binding is read
-// from a Solana RPC endpoint the user chooses (OCG §20.4), and OTS
-// verification contacts the calendars named in the proof (looking for a
-// Bitcoin upgrade of a pending proof) plus a block explorer for the Bitcoin
-// header check.
+// All verification is client-side, and none of it depends on a "first load":
+// RFC 3161 binding checks, Merkle inclusion proofs, OCG artifact checks and
+// the checks of a completed Sigsum binding compute over the bytes in hand and
+// contact nothing at any time. Three paths contact the network from the
+// browser, and none of them ever sends the dropped file or its hash: a
+// solana-memo binding is read from a Solana RPC endpoint the user chooses
+// (OCG §20.4); OTS verification contacts the calendars named in the proof
+// (looking for a Bitcoin upgrade of a pending proof) plus a block explorer
+// for the Bitcoin header check; and a pending Sigsum binding's inclusion
+// check reads this site's /relay/sigsum/ proxy. The bytes of the last
+// dropped .ots stay in page memory only, never persisted and never uploaded,
+// so changing the original-file picker or editing the hash field re-runs the
+// verification against the new source without re-dropping the proof.
 
 import { bytesHex, base64ToBytes, parseTstDer, verifyTstBinding } from '/js/tst.js';
 import { verifyExecutionHash, verifySignature, verifyComputeProof } from '/vendor/ocg/verify.mjs';
@@ -477,6 +483,28 @@ async function verifyOtsFile(otsBytes, sourceFile) {
   }
 }
 
+// ---- OTS source picker wiring ----------------------------------------------
+// The panel's original-file picker and hash field bind an ALREADY-DROPPED
+// proof: the bytes of the last dropped .ots are kept in page memory (the
+// module variable below — never written to any storage, never put in any
+// request) and changing either control re-runs verifyOtsFile on those stored
+// bytes against the new source. Hash edits are debounced so a live edit does
+// not fire mid-typing, and with no .ots dropped yet the controls only say so.
+
+let lastOts = null; // { bytes: Uint8Array, name: string } — page memory only
+let sourceFileFromPicker = null; // File | null picked under #ots-source-file
+let hashDebounce = null;
+
+async function reverifyLastOts() {
+  if (!lastOts) {
+    showToast('No .ots proof dropped yet. Drop the .ots first, then pick its original or paste its hash.');
+    return;
+  }
+  const label = el('drop-label');
+  if (label) label.textContent = 'Re-verifying ' + lastOts.name + ' against the current source...';
+  await verifyOtsFile(lastOts.bytes, sourceFileFromPicker);
+}
+
 // ---- file drop handler ----------------------------------------------------
 
 async function processFile(file, sourceFile) {
@@ -508,6 +536,7 @@ async function processFile(file, sourceFile) {
 
   // Try OTS
   if (file.name.endsWith('.ots')) {
+    lastOts = { bytes, name: file.name };
     await verifyOtsFile(bytes, sourceFile || null);
     return;
   }
@@ -564,6 +593,25 @@ function init() {
         await processFile(file);
       }
       fi.value = '';
+    });
+  }
+
+  // OTS panel controls (PR 63): re-verify the last dropped .ots against the
+  // source the panel now names. A picker change re-runs immediately; a hash
+  // edit re-runs after the edit settles.
+  const otsPicker = el('ots-source-file');
+  if (otsPicker) {
+    otsPicker.addEventListener('change', async () => {
+      sourceFileFromPicker = otsPicker.files?.[0] || null;
+      await reverifyLastOts();
+    });
+  }
+
+  const otsHash = el('ots-source-hash');
+  if (otsHash) {
+    otsHash.addEventListener('input', () => {
+      if (hashDebounce) clearTimeout(hashDebounce);
+      hashDebounce = setTimeout(reverifyLastOts, 600);
     });
   }
 }

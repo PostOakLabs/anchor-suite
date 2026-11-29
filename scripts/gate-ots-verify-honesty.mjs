@@ -1,6 +1,6 @@
 // gate-ots-verify-honesty.mjs — honesty regression gate for the browser OTS
 // verifier (public/lib/verify-runner.mjs verifyOts/parseOtsDigest, plus the
-// bare-.ots contract of public/js/verify.js).
+// bare-.ots contract and the source-picker wiring of public/js/verify.js).
 //
 // WHY THIS GATE EXISTS
 // --------------------
@@ -18,6 +18,12 @@
 // 3. README/page copy called verification offline while OT.verify contacts the
 //    calendars named in the proof and a block explorer. The copy now says what
 //    is contacted and that the file and its hash never leave the browser.
+// 4. The OTS panel's original-file picker and SHA-256 field were dead controls
+//    (PR 63): with a .ots already dropped, changing either never re-ran the
+//    verification — only a combined two-file drop used them. The last dropped
+//    .ots now stays in page memory and either control re-runs verifyOtsFile
+//    on the stored bytes; section 8 pins that wiring and that the stored
+//    bytes are never persisted or transmitted.
 //
 // DETERMINISM
 // -----------
@@ -256,6 +262,39 @@ async function run() {
     else fail('verify.html OTS panel missing');
   }
 
+  section('8. PICKER WIRING — the panel controls re-run the stored proof, and the stored bytes never persist or travel');
+  {
+    const vjs = readFileSync(join(REPO, 'public', 'js', 'verify.js'), 'utf8');
+
+    // The wiring under PR 63: the last dropped .ots is kept in page memory;
+    // changing #ots-source-file or editing #ots-source-hash (debounced)
+    // re-runs verifyOtsFile on those stored bytes against the new source; and
+    // with no proof dropped yet the controls say so instead of running.
+    const pins = [
+      ['last dropped .ots kept in page memory', vjs.includes('let lastOts = null')],
+      ['a new drop stores the proof bytes', vjs.includes('lastOts = { bytes, name: file.name }')],
+      ['re-run verifies the stored bytes', vjs.includes('verifyOtsFile(lastOts.bytes')],
+      ['#ots-source-file change is wired', vjs.includes("el('ots-source-file')") && vjs.includes("addEventListener('change'")],
+      ['#ots-source-hash edit is wired', vjs.includes("el('ots-source-hash')") && vjs.includes("addEventListener('input'")],
+      ['hash edits are debounced', vjs.includes('clearTimeout(hashDebounce)') && vjs.includes('setTimeout(reverifyLastOts')],
+      ['no-proof-yet says so instead of running', vjs.includes('No .ots proof dropped yet')],
+    ];
+    for (const [label, ok] of pins) {
+      if (ok) pass(label);
+      else fail(label, 'wiring marker missing from public/js/verify.js');
+    }
+
+    // Nothing persisted or sent: the page script holding the stored bytes uses
+    // no storage API and makes no network call of its own. (OTS calendar and
+    // Sigsum relay contact happen inside the imported libraries and are
+    // disclosed in the page copy; the stored bytes and the source hash are
+    // computed over locally and never leave the browser.)
+    const leakMarkers = ['localStorage', 'sessionStorage', 'indexedDB', 'XMLHttpRequest', 'new WebSocket', 'sendBeacon', 'fetch('];
+    const leaks = leakMarkers.filter((t) => vjs.includes(t));
+    if (!leaks.length) pass('verify.js has no storage or network API (nothing persisted, nothing sent)');
+    else fail('stored bytes could persist or travel', leaks.join(', '));
+  }
+
   console.log('');
   if (_failed > 0) {
     console.error(`gate-ots-verify-honesty: FAIL — ${_failed} check(s) failed`);
@@ -263,7 +302,8 @@ async function run() {
   }
   console.log('gate-ots-verify-honesty: PASS — bare .ots verifies against its embedded digest,');
   console.log('pending reads pending, complete needs a verified attestation with a time,');
-  console.log('and the offline wording names what is contacted.');
+  console.log('the offline wording names what is contacted, and the source picker re-verifies');
+  console.log('the stored proof without persisting or sending it.');
 }
 
 run().catch((e) => { console.error('gate-ots-verify-honesty: unhandled error:', e); process.exit(1); });
