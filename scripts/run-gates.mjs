@@ -132,8 +132,10 @@ const GATES = [
   'check-dead-links.mjs',
   'check-no-inline-scripts.mjs',
   'check-copy.mjs',
+  'check-copy.selftest.mjs',
   'check-root-freshness.mjs',
   'check-vendor-freshness.mjs',
+  'gate-dual-verifier.mjs',
   { file: 'check-credits-coverage.mjs', args: ['anchor-suite'] },
   { file: 'gen-credits.mjs', args: ['anchor-suite', '--check'] },
   'check-secrets.mjs',
@@ -148,6 +150,7 @@ const GATES = [
   'gate-sigsum-session-token.mjs',
   'gate-sigsum-quorum-lifecycle.mjs',
   'gate-ots-calendar-allowlist.mjs',
+  'gate-ots-format.mjs',
   'gate-ots-verify-honesty.mjs',
 ];
 
