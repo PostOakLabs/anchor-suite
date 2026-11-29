@@ -537,6 +537,12 @@ async function processFile(file, sourceFile) {
   // Try OTS
   if (file.name.endsWith('.ots')) {
     lastOts = { bytes, name: file.name };
+    // A new drop supersedes a previously picked original: clear the stored
+    // File and the panel picker BEFORE this proof is verified, so the new
+    // proof is never checked against the last drop's picked file.
+    sourceFileFromPicker = null;
+    const picked = el('ots-source-file');
+    if (picked) picked.value = '';
     await verifyOtsFile(bytes, sourceFile || null);
     return;
   }

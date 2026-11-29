@@ -278,6 +278,13 @@ async function run() {
       ['#ots-source-hash edit is wired', vjs.includes("el('ots-source-hash')") && vjs.includes("addEventListener('input'")],
       ['hash edits are debounced', vjs.includes('clearTimeout(hashDebounce)') && vjs.includes('setTimeout(reverifyLastOts')],
       ['no-proof-yet says so instead of running', vjs.includes('No .ots proof dropped yet')],
+      // The picked-original reset is asserted by occurrence count: the
+      // declaration contributes one 'sourceFileFromPicker = null', so a second
+      // occurrence means the drop-path clear exists. (A bare .includes would
+      // match the declaration and pass vacuously on the pre-cure page.)
+      ['a new drop clears the picked original', vjs.split('sourceFileFromPicker = null').length > 2],
+      ['a new drop clears the panel picker control', vjs.includes("picked.value = ''")],
+      ['the clear runs before the new proof is verified', vjs.indexOf("picked.value = ''") > -1 && vjs.indexOf("picked.value = ''") < vjs.indexOf('await verifyOtsFile(bytes, sourceFile || null)')],
     ];
     for (const [label, ok] of pins) {
       if (ok) pass(label);
@@ -293,6 +300,19 @@ async function run() {
     const leaks = leakMarkers.filter((t) => vjs.includes(t));
     if (!leaks.length) pass('verify.js has no storage or network API (nothing persisted, nothing sent)');
     else fail('stored bytes could persist or travel', leaks.join(', '));
+
+    // PR-63-PICKER-STALE-1: the panel copy states plainly that a picked file
+    // takes precedence over a pasted hash, and that dropping a new proof
+    // clears the picked file (the clear the pins above assert).
+    const vhtml = readFileSync(join(REPO, 'public', 'verify.html'), 'utf8');
+    const copyPins = [
+      ['panel copy states picked-file precedence over a pasted hash', vhtml.includes('takes precedence over a pasted hash')],
+      ['panel copy states a new drop clears the picked file', vhtml.includes('dropping a new proof clears the picked file')],
+    ];
+    for (const [label, ok] of copyPins) {
+      if (ok) pass(label);
+      else fail(label, 'copy marker missing from public/verify.html');
+    }
   }
 
   console.log('');
