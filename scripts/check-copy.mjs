@@ -233,6 +233,17 @@ function anchorCopyFailures(rel, prose, raw) {
         out.push(`${rel}: ANCHOR-COPY own-chain section missing required statement: ${label}`);
       }
     }
+    // ANCHOR-NEUTRALITY-EDIT-1 (audit patchlist section 5a, ANCHOR-NEUTRALITY-PATCHLIST-2026-11.md):
+    // when Base or Optimism is named in an own-chain section, the L2 sequencer and
+    // challenge-window caveat must appear: the sequencer orders the transaction before it
+    // posts to Ethereum, and a withdrawal-style challenge window applies. Conditional (the
+    // entries above are unconditional) because an own-chain page may legitimately cover only
+    // chains without an L2 sequencer. Measured zero blast radius beyond public/docs/index.html
+    // (the only file on main whose prose matches OWN_CHAIN_SECTION).
+    if (/\b(?:Base|Optimism)\b/.test(text)
+      && !/\bsequencer\s+orders\s+(?:your|the)\s+transaction\s+before\s+it\s+is\s+posted\b[^.]{0,120}\bchallenge[\s-]?window\b/i.test(text)) {
+      out.push(`${rel}: ANCHOR-COPY own-chain section missing required statement: L2 sequencer and challenge-window caveat`);
+    }
   }
   return out;
 }
