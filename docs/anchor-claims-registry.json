@@ -1,8 +1,8 @@
 {
   "registry": "anchor-claims-registry",
-  "version": 2,
-  "scope": "public/docs/index.html, sections #own-chain (Anchor the receipt on your own chain) and #receipt-onchain (Check a receipt on Ethereum). Each entry is one factual claim a section makes; the carrying span holds a data-cite attribute with the entry id.",
-  "retrieved": "2026-11-03 (own-chain sweep); 2026-11-29 (receipt-onchain sweep)",
+  "version": 3,
+  "scope": "public/docs/index.html, sections #own-chain (Anchor the receipt on your own chain), #receipt-onchain (Check a receipt on Ethereum) and #pair-example (Worked example: one journal digest, two reads). Each entry is one factual claim a section makes; the carrying span holds a data-cite attribute with the entry id.",
+  "retrieved": "2026-11-03 (own-chain sweep); 2026-11-29 (receipt-onchain sweep); 2026-11-29 (pair-example sweep)",
   "snapshot_dir": "research/clause-snapshots/anchor-claims-2026-11/ (workspace research tree, SHA256SUMS.jsonl written by scripts/fetch-primary.mjs)",
   "sources": {
     "base-docs": {
@@ -162,6 +162,20 @@
       "path": "src/worker.mjs",
       "sha256": "6ed543f6bafe0b714d59aff31890d5f68136a4228d7a9b2b9baa4c2df318f5c3",
       "locator": "verify_anchor_binding accepted binding types (L1694, L1710): rfc3161-tst, opentimestamps, c2sp-tlog-proof-v1, c2sp-tlog-pending-v1, solana-memo; no Ethereum chain-anchor type; the only chain read is a read-only Solana getTransaction at finalized (L14, L1710)"
+    },
+    "art04-receipt-fixture": {
+      "repository": "PostOakLabs/ainumbers",
+      "repo_sha": "645521a1a82ef77ccc658083499b89523405d809",
+      "path": "chaingraph/kernels/fixtures/compute-proof/art-04-agent-identity-attestation-checker.receipt.json",
+      "sha256": "ecd8c0478a1abbaa634f096a32e46738a64fd5b1963ee98d83ac2ca42d5a11e6",
+      "locator": "type ZkVmReceipt, system risc0, receiptFormat groth16-bn254; imageId sha256:93c746e79afcf4b27f6d2a6da6cd142a4dd0da31f33d942f92b97344188526c5; journal: chaingraph_version 0.4.0, kernel_digest sha256:f4e9e5aed913e80c7f97e3d0d2501e7349c523de4ffd433a1d29081620197b1f, output object with overall_status warn, pass 6, fail 0, warn 2, eight named checks, root_agent_id a1, scopes [read:account]; seal base64, 256 bytes decoded"
+    },
+    "art04-receipt-bundle": {
+      "repository": "PostOakLabs/ainumbers",
+      "repo_sha": "645521a1a82ef77ccc658083499b89523405d809",
+      "path": "chaingraph/receipt-bundles/art-04-agent-identity-attestation-checker.bundle.json",
+      "sha256": "262748fb59fc871a2b470afc237b3376d24aeb81f465b360c0994a7f9253e59a",
+      "locator": "journal_contract: spec SPEC.md §18.7, serialization rfc8785-jcs+utf8, journal_digest sha256:3a089ca010da4cc939c482b41b52b659a6ff177a2b82df91c64a774164bcd4be, claim_digest null; provenance.receipt_source chaingraph/graph/nodes/art-04-agent-identity-attestation-checker.json; same receipt fields as the fixture"
     }
   },
   "claims": [
@@ -309,6 +323,24 @@
       "claim": "The complete on-chain receipt-check recipe (the journal digest derivation, the calldata layout and a worked example run on a published receipt) is published on the main site at docs.ainumbers.co/receipt-verification.html.",
       "sources": ["receipt-verification-factbase"],
       "note": "Pointer claim: the fact base is the shipped ainumbers page itself, pinned by sha256 at the cited repo_sha."
+    },
+    {
+      "id": "art04-reference-receipt",
+      "claim": "The published receipt art-04-agent-identity-attestation-checker in the ainumbers repository is a risc0 Groth16 receipt whose journal holds chaingraph_version 0.4.0, kernel_digest sha256:f4e9e5aed913e80c7f97e3d0d2501e7349c523de4ffd433a1d29081620197b1f and an output object of eight named checks (6 pass, 0 fail, 2 warn, overall_status warn); its imageId is sha256:93c746e79afcf4b27f6d2a6da6cd142a4dd0da31f33d942f92b97344188526c5 and its seal decodes to 256 bytes.",
+      "sources": ["art04-receipt-fixture", "art04-receipt-bundle"],
+      "note": "Both blobs read at ainumbers repo_sha 645521a1 on 2026-11-29. The fact base section 5 names this receipt as the one published corpus receipt whose journal carries unsorted nested keys, which is what makes it discriminate the JCS byte contract."
+    },
+    {
+      "id": "art04-journal-digest",
+      "claim": "The journal digest of the reference receipt is sha256:3a089ca010da4cc939c482b41b52b659a6ff177a2b82df91c64a774164bcd4be: SHA-256 over the RFC 8785 canonical serialization of the receipt's journal (standard section 18.7), published as journal_contract.journal_digest in the receipt's bundle and re-derivable from the receipt alone.",
+      "sources": ["art04-receipt-bundle", "receipt-verification-factbase", "art04-receipt-fixture"],
+      "note": "Recomputed 2026-11-29 from the fixture blob at ainumbers repo_sha 645521a1 with an independent minimal RFC 8785 canonicalizer (520 canonical bytes, UTF-8): matches the bundle's journal_contract.journal_digest and the fact base section 5 value. The fact base section 5.2 records the stored-insertion-order digest (0xa92cceb5da47a360d4097c7585584aefac5036df9dd0d3be28b9cf0475243136) rejected by the deployed verifier."
+    },
+    {
+      "id": "eas-gettimestamp-zero-unset",
+      "claim": "getTimestamp(bytes32) returns 0 for a hash with no stored stamp and the stored time once a stamp exists.",
+      "sources": ["eas-sol"],
+      "note": "EAS.sol L386-388 getTimestamp() returns _timestamps[data]; the storage mapping defaults to 0, the same field _timestamp() checks at L727-735 before reverting AlreadyTimestamped."
     }
   ],
   "not_registered": [
@@ -327,6 +359,14 @@
     {
       "claim": "Ethereum mainnet EAS address.",
       "reason": "The section names none and no claim is added. For the open question only: the EAS repo pins deployments/mainnet/EAS.json with address 0xA1207F3BBa224E2c9c3c6D5aF63D0eb1582Ce587 (sha256 1c6176240eddd76266698b2fecf7d6ad406d4dad1ca6e01eaa6a2e68a2589f62, snapshot eas-deploy-mainnet-EAS.json at eas-contracts e6e970286ff18bbdfc5d8eff2742c5ece46040e4). The docs.attest.org contracts page is a client-rendered shell with no addresses in its bytes (sha256 47ee475ca3e3827ea6a68781b87f90369fda0611726dfa13fbd669d2bcbd4e22)."
+    },
+    {
+      "claim": "The pairing sentences that keep the two reads separate (pair-example section).",
+      "reason": "Composed caution wording, not a new factual claim: the proof half restates risc0-proves-what and risc0-verifier-lifecycle, the ordering half restates ledger-ordering-anchor, finalized-read and rpc-choice-visibility. The research spec this row follows (RECEIPT-ANCHOR-PAYLOAD-SPEC-2026-11.md section 3) mandates the two claims never merge into one sentence."
+    },
+    {
+      "claim": "The reference journal is small and its eight outcomes are enumerable, so the digest can be derived and recorded before any run.",
+      "reason": "Analysis stated as a caution. The mechanical facts it rests on are registered: the journal shape under art04-reference-receipt, no caller recorded under anyone-can-stamp-same-hash, first stamp wins under eas-first-writer-revert. The enumerability judgment is this row's inference from the pinned fixture, not a source statement."
     }
   ]
 }
