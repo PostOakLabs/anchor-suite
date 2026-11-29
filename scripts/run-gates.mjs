@@ -151,6 +151,7 @@ const GATES = [
   'gate-sigsum-quorum-lifecycle.mjs',
   'gate-ots-calendar-allowlist.mjs',
   'gate-ots-format.mjs',
+  'gate-ots-verify-honesty.mjs',
 ];
 
 await main();
