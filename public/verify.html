@@ -49,6 +49,13 @@
     <input type="text" id="solana-allowlist" class="hash-input" placeholder="Pubkeys published by whoever issued the receipt" spellcheck="false" autocomplete="off" style="width:100%;box-sizing:border-box;">
   </details>
 
+  <details class="docs-inline" id="evm-options">
+    <summary>EAS timestamp bindings (RPC settings)</summary>
+    <p class="drop-hint">Only needed when a receipt carries an evm-eas-timestamp anchor binding. That type records a time the Ethereum Attestation Service contract stored against a hash on a chain this verifier knows: Ethereum mainnet, Optimism, Base mainnet or Base Sepolia. Reading it requires an Ethereum JSON-RPC endpoint. The endpoint is your choice: verification runs from your browser directly against it, and the endpoint receives the queried hash. The verifier reads eth_chainId, then eth_call getTimestamp(bytes32) at the finalized block tag (never a softer tag), and only at the contract address pinned for that chain; a different contract or a different chain is reported as failed. A stamp has no signer: the contract stores a time against a hash and nothing else, the earliest stamp wins and is never overwritten, and anyone can stamp any hash. One chain leg rests on that chain's operators and adds no second trust root, and two bindings from the same chain share one trust root. It is a ledger-ordering anchor like a Bitcoin OpenTimestamps commitment, with no offline verification and no RFC 3161 or eIDAS status.</p>
+    <label for="evm-rpc" class="stamp-section-label" style="display:block;margin:.6rem 0 .25rem;">RPC endpoint (https)</label>
+    <input type="url" id="evm-rpc" class="hash-input" placeholder="https://sepolia.base.org" spellcheck="false" autocomplete="off" style="width:100%;box-sizing:border-box;">
+  </details>
+
   <details class="docs-inline" id="ots-options">
     <summary>OpenTimestamps proofs (binding a bare .ots to your file)</summary>
     <p class="drop-hint">A .ots proof commits to the SHA-256 digest of the file it was stamped from. Dropped alone, the proof is checked against that embedded digest: a pass proves the proof itself is Bitcoin-anchored, and the digest it names is shown so you can compare it with your file. To bind the proof to your file, drop the .ots together with its original (both files in one drop), pick the original here, or paste its SHA-256. A picked file takes precedence over a pasted hash, and dropping a new proof clears the picked file. A mismatch is reported as a failure. OTS verification is not offline: it contacts the calendars named in the proof, looking for a Bitcoin upgrade of a pending proof, and a block explorer for the Bitcoin header check. Your file and its hash never leave the browser.</p>
