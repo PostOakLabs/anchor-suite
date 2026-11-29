@@ -183,8 +183,9 @@ for (const e of anchorAllow) {
 const anchorAllowed = (rel, phrase) =>
   anchorAllow.some((e) => e.file === rel && e.phrase.toLowerCase() === phrase.toLowerCase());
 
-/** Anchor-copy findings for one file's prose; [] when out of scope. */
-function anchorCopyFailures(rel, prose) {
+/** Anchor-copy findings for one file's prose; [] when out of scope. `raw` is
+ * the file's unprocessed HTML (FINALIZED-TAG-IN-CODE-1 code-case test). */
+function anchorCopyFailures(rel, prose, raw) {
   const text = prose.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
   if (!ANCHOR_SCOPE.test(text)) return [];
   const out = [];
@@ -199,7 +200,16 @@ function anchorCopyFailures(rel, prose) {
   }
   if (OWN_CHAIN_SECTION.test(text)) {
     for (const [label, re] of ANCHOR_REQUIRED) {
-      if (!re.test(text) && !anchorAllowed(rel, `missing:${label}`)) {
+      // FINALIZED-TAG-IN-CODE-1 (Tim 2026-11-29, "Tag in code only" carried out
+      // by "Amend the gate", TIM-DECISIONS ANSWERED 2026-11-29 item 2; muse vet
+      // MUSE-124-VERIFIED-1129): this ONE entry also passes when the section
+      // names `finalized` inside <code>/<pre> — tested against the raw section
+      // HTML, not proseText (which strips code/pre bodies). The prose stays
+      // free of finalized/finality; every other required entry, every deny
+      // pattern and every other rule is untouched (prose-only).
+      const namedInCode = label === 'names the finalized level'
+        && /\bfinalized\b/i.test(raw || '');
+      if (!re.test(text) && !namedInCode && !anchorAllowed(rel, `missing:${label}`)) {
         out.push(`${rel}: ANCHOR-COPY own-chain section missing required statement: ${label}`);
       }
     }
@@ -223,7 +233,7 @@ for (const file of targets) {
     if (hits) failures.push(`${rel}: ${rule.name} (${hits.length}x)`);
   }
 
-  failures.push(...anchorCopyFailures(rel, prose));
+  failures.push(...anchorCopyFailures(rel, prose, raw));
 
   const hallmarks = [];
   const proseOutsideHeaders = ext === '.html'
