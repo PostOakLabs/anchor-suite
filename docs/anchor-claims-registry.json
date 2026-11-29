@@ -1,8 +1,8 @@
 {
   "registry": "anchor-claims-registry",
-  "version": 1,
-  "scope": "public/docs/index.html, section #own-chain (Anchor the receipt on your own chain). Each entry is one factual claim the section makes; the section carries a data-cite attribute holding the entry id.",
-  "retrieved": "2026-11-03",
+  "version": 2,
+  "scope": "public/docs/index.html, sections #own-chain (Anchor the receipt on your own chain) and #receipt-onchain (Check a receipt on Ethereum). Each entry is one factual claim a section makes; the carrying span holds a data-cite attribute with the entry id.",
+  "retrieved": "2026-11-03 (own-chain sweep); 2026-11-29 (receipt-onchain sweep)",
   "snapshot_dir": "research/clause-snapshots/anchor-claims-2026-11/ (workspace research tree, SHA256SUMS.jsonl written by scripts/fetch-primary.mjs)",
   "sources": {
     "base-docs": {
@@ -116,6 +116,52 @@
       "version": "v3.1",
       "sha256": "f688e810474f4587ee2cd9d5e7be2e9eeff7c2507d0c204170f93f30f63f9116",
       "locator": "workspace research tree, rubric v3.1 section 4 D1 'Mandated cautions': a sentence that only states a limit, a denial or a caution required by an R criterion may cite this source; it carries no capability, address, number or built status"
+    },
+    "risc0-deployment-toml": {
+      "url": "https://raw.githubusercontent.com/risc0/risc0-ethereum/ef975bb00051f24b841e7357f587c7f9ce2fbf44/contracts/deployment.toml",
+      "repo_sha": "ef975bb00051f24b841e7357f587c7f9ce2fbf44",
+      "sha256": "3ada2528cdb9254e0802123b0e3dfdded5cbdd85987cadce4f9899466bbc20b8",
+      "bytes": 39860,
+      "retrieved_at": "2026-11-29T18:59:12.631Z",
+      "locator": "chains.ethereum-mainnet router 0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319 (L23); chains.optimism-mainnet and chains.base-mainnet router 0x0b144e07a0826182b6b59788c34b32bfa86fb711 (L899, L675); RiscZeroGroth16Verifier v3.0.0 selector 0x73c457ba with verifier 0x2a098988600d87650Fb061FfAff08B97149Fa84D and stopped = true on ethereum-mainnet (L69-75), optimism-mainnet (L945-951) and base-mainnet (L745-751); v1.x/v2.x generations carry stopped = true and the 1.x/1.2 rows are additionally unroutable = true with removal dates (Nov 10, 2025); the live Groth16 rows are v3.1.0 selector 0xe71e6620 (e.g. ethereum-mainnet L97-102)"
+    },
+    "risc0-router-sol": {
+      "url": "https://raw.githubusercontent.com/risc0/risc0-ethereum/ef975bb00051f24b841e7357f587c7f9ce2fbf44/contracts/src/RiscZeroVerifierRouter.sol",
+      "repo_sha": "ef975bb00051f24b841e7357f587c7f9ce2fbf44",
+      "sha256": "75cda2771b91531b96db2baee4e03eedb4a2a42f10350e2a250461c3f5b064eb",
+      "bytes": 5114,
+      "retrieved_at": "2026-11-29T19:00:16.297Z",
+      "locator": "L91-94 getVerifier(bytes) reads the selector from seal[0:4]; L97-99 verify(bytes,bytes32,bytes32) delegates to getVerifier(seal).verify(seal, imageId, journalDigest); L78-88 getVerifier(bytes4) reverts SelectorUnknown or SelectorRemoved; L64-76 removeVerifier sets a tombstone so a removed selector can never be re-registered"
+    },
+    "risc0-selector-rs": {
+      "url": "https://raw.githubusercontent.com/risc0/risc0-ethereum/ef975bb00051f24b841e7357f587c7f9ce2fbf44/contracts/src/selector.rs",
+      "repo_sha": "ef975bb00051f24b841e7357f587c7f9ce2fbf44",
+      "sha256": "04cf71802dc9b92b458f54f2f59563eea430993b96b13e3987011fe0e2175262",
+      "bytes": 8131,
+      "retrieved_at": "2026-11-29T19:00:17.347Z",
+      "locator": "L48 Selector::Groth16V3_0 = 0x73c457ba with verifier-parameters digest 73c457ba541936f0d907daf0c7253a39a9c5c427c225ba7709e44702d3c6eedc (L116-119, selector = first four bytes); L179-182 groth16_latest() = Groth16V3_1 (0xe71e6620); test L204-227 pins Groth16ReceiptVerifierParameters::default().digest() to the current generation's parameters digest"
+    },
+    "risc0-version-management": {
+      "url": "https://raw.githubusercontent.com/risc0/risc0-ethereum/ef975bb00051f24b841e7357f587c7f9ce2fbf44/contracts/version-management-design.md",
+      "repo_sha": "ef975bb00051f24b841e7357f587c7f9ce2fbf44",
+      "sha256": "898ed9b847051e8151badb3850b2603aa42a2883e5114e066d0bb6de29e24f8d",
+      "bytes": 5977,
+      "retrieved_at": "2026-11-29T19:00:18.814Z",
+      "locator": "Emergency stop section: when activated the proxy is permanently disabled and reverts on all verify calls, triggered by the guardian or by proving a critical vulnerability (circuit breaker); Router section: removed implementations can never be replaced, so each selector maps to at most one implementation across time"
+    },
+    "receipt-verification-factbase": {
+      "repository": "PostOakLabs/ainumbers",
+      "repo_sha": "bf447ed4aadae74af73ee7a7cd636f2b3969bd82",
+      "path": "docs/receipt-verification.html",
+      "sha256": "a2ccc3344bc670bd57f4cdbf62c9fb8a20c0c4784f45335374eeb66a50161085",
+      "locator": "Section 2.3: the on-chain call carries the 4-byte selector (73c457ba for the 3.0.x parameters) in front of the 256-byte seal, 260 bytes total; Section 3: verify(bytes,bytes32,bytes32) calldata layout, 420 bytes, ABI selector 0xab750e75; Section 2.1: journalDigest is SHA-256 over the RFC 8785 canonical serialization of the journal; Section 6: what a pass attests and does not; Section 5: worked example observed 2026-09-03; Section 8: address table is a dated observation"
+    },
+    "anchor-suite-worker-1129": {
+      "repository": "PostOakLabs/anchor-suite",
+      "repo_sha": "b31ea42092bf46c9b165d0db88fe4d626f7e4ebe",
+      "path": "src/worker.mjs",
+      "sha256": "6ed543f6bafe0b714d59aff31890d5f68136a4228d7a9b2b9baa4c2df318f5c3",
+      "locator": "verify_anchor_binding accepted binding types (L1694, L1710): rfc3161-tst, opentimestamps, c2sp-tlog-proof-v1, c2sp-tlog-pending-v1, solana-memo; no Ethereum chain-anchor type; the only chain read is a read-only Solana getTransaction at finalized (L14, L1710)"
     }
   },
   "claims": [
@@ -219,12 +265,64 @@
       "serves": "R10",
       "sources": ["copy-rules"],
       "note": "Mandated caution under rubric v3.1 (D1, mandated cautions). It states a dependence and a denial only: no capability, address, number or built status, and no primary source is asserted for how the sequencer behaves."
+    },
+    {
+      "id": "risc0-router-addresses",
+      "claim": "RISC Zero deploys a VerifierRouter at 0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319 on Ethereum mainnet, and at 0x0b144e07a0826182b6b59788c34b32bfa86fb711 on both Optimism and Base.",
+      "chain": ["Ethereum mainnet", "Optimism", "Base"],
+      "address": ["0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319", "0x0b144e07a0826182b6b59788c34b32bfa86fb711"],
+      "sources": ["risc0-deployment-toml"]
+    },
+    {
+      "id": "risc0-verifier-selector",
+      "claim": "The first four bytes of a risc0 Groth16 seal are a verifier selector; the VerifierRouter reads them from the seal to pick the implementation, and that implementation's verify(bytes,bytes32,bytes32) checks the proof against the image ID and the journal digest the caller supplied.",
+      "sources": ["risc0-router-sol"],
+      "note": "RiscZeroVerifierRouter.sol L91-94 (selector read from seal[0:4]) and L97-99 (verify delegates to getVerifier(seal)). The journal digest definition (SHA-256 over the RFC 8785 canonical journal) is registered under the fact base source and restated on the main-site page."
+    },
+    {
+      "id": "risc0-selector-0x73c457ba",
+      "claim": "Selector 0x73c457ba is the risc0 Groth16 v3.0 parameter set, the set the published AINumbers receipts are sealed under; a selector is the first four bytes of the SHA-256 digest of the verifier parameters (the risc0 control root, the BN254 control ID and the Groth16 verifying-key digest) under risc0's tagged-struct hashing, so it can be re-derived offline from the parameters.",
+      "selector": ["0x73c457ba"],
+      "sources": ["risc0-selector-rs", "receipt-verification-factbase"],
+      "note": "selector.rs L48 and L116-119 pin Groth16V3_0 = 0x73c457ba with parameters digest 73c457ba5419...; the test at L204-227 pins Groth16ReceiptVerifierParameters::default().digest() to the current generation's parameters digest. The published-receipts statement and the derivation formula in prose are the fact base's (selector callout, section 2.3)."
+    },
+    {
+      "id": "risc0-verifier-lifecycle",
+      "claim": "A routed risc0 verifier implementation is stateless and cannot be modified, but each deployment sits behind an emergency-stop proxy whose guardian can trigger a permanent stop, and a selector the router admin removes can never be registered again; in the pinned deployment table (retrieved 2026-11-29) the Groth16 v3.0.0 generation that selector 0x73c457ba routes to carries stopped = true on Ethereum mainnet, Optimism and Base, and the newest Groth16 generation is v3.1.0 with selector 0xe71e6620.",
+      "sources": ["risc0-version-management", "risc0-router-sol", "risc0-deployment-toml", "risc0-selector-rs"],
+      "note": "Repo-internal state of the risc0-ethereum tree at the pinned commit, not a live-chain observation: the stopped and unroutable markers are the deployment table's own fields, the stop and removal mechanics are the design doc's Emergency stop and Router sections, and removeVerifier's tombstone is RiscZeroVerifierRouter.sol L64-76."
+    },
+    {
+      "id": "risc0-proves-what",
+      "claim": "A pass proves that a RISC Zero Groth16 proof of the journal verifies on the deployed verifier, under the parameter set the seal names, for the image ID and the journal digest the caller supplied; it does not say the rule is correct, that the tool that produced the receipt is the one the reader meant to audit, or that the journal matches the current published policy.",
+      "sources": ["receipt-verification-factbase", "copy-rules"],
+      "note": "Scope statement mirrors the fact base section 6 (what a pass attests and what it does not). The sentence states limits required by the rubric (D1 mandated cautions) and carries no capability, address, number or built status beyond the fact base's own."
+    },
+    {
+      "id": "risc0-not-built-here",
+      "claim": "Anchor Suite runs no on-chain receipt check itself: its worker holds no key, sends no chain transaction, and accepts no Ethereum chain-anchor binding type; the repo ships no Solidity, so the on-chain call is the reader's own, made to an RPC endpoint the reader chose.",
+      "sources": ["anchor-suite-worker-1129", "repo-worker-header"],
+      "note": "Repo-internal status at anchor-suite head b31ea420 (worker snapshot retrieved 2026-11-29): verify_anchor_binding accepts rfc3161-tst, opentimestamps, c2sp-tlog-*, solana-memo and no Ethereum type. The endpoint-visibility sentence in the section is cited jointly with rpc-choice-visibility."
+    },
+    {
+      "id": "risc0-recipe-on-main-site",
+      "claim": "The complete on-chain receipt-check recipe (the journal digest derivation, the calldata layout and a worked example run on a published receipt) is published on the main site at docs.ainumbers.co/receipt-verification.html.",
+      "sources": ["receipt-verification-factbase"],
+      "note": "Pointer claim: the fact base is the shipped ainumbers page itself, pinned by sha256 at the cited repo_sha."
     }
   ],
   "not_registered": [
     {
       "claim": "Read at the chain's finalized tag and treat anything less as pending.",
       "reason": "Worded in the section as a caution to the reader, not as a statement of fact about the chains. The warning not to read an EAS timestamp as showing who recorded the hash cites anyone-can-stamp-same-hash. No snapshot was retrieved for finality semantics of the finalized tag, so none is asserted. The Base sequencer sentence is registered separately as base-sequencer-dependence, a copy-rules caution."
+    },
+    {
+      "claim": "Read at the chain's most settled block tag, and treat anything newer as pending (receipt-onchain section).",
+      "reason": "Same caution class as the own-chain entry above, reworded for the receipt-onchain section and deliberately carrying no 'finalized' claim: no snapshot asserts finality semantics for Ethereum, Optimism or Base, so none is asserted here either."
+    },
+    {
+      "claim": "Re-read the deployment table on the day you run the check; confirm the routing live before relying on a verdict.",
+      "reason": "Staleness caution to the reader, not a factual claim. The pinned table's stopped and removed markers are registered under risc0-verifier-lifecycle with their snapshot dates."
     },
     {
       "claim": "Ethereum mainnet EAS address.",
