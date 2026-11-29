@@ -202,13 +202,33 @@ function anchorCopyFailures(rel, prose, raw) {
     for (const [label, re] of ANCHOR_REQUIRED) {
       // FINALIZED-TAG-IN-CODE-1 (Tim 2026-11-29, "Tag in code only" carried out
       // by "Amend the gate", TIM-DECISIONS ANSWERED 2026-11-29 item 2; muse vet
-      // MUSE-124-VERIFIED-1129): this ONE entry also passes when the section
-      // names `finalized` inside <code>/<pre> — tested against the raw section
-      // HTML, not proseText (which strips code/pre bodies). The prose stays
-      // free of finalized/finality; every other required entry, every deny
-      // pattern and every other rule is untouched (prose-only).
-      const namedInCode = label === 'names the finalized level'
-        && /\bfinalized\b/i.test(raw || '');
+      // MUSE-124-VERIFIED-1129), scoped by ANCHOR-64-GATE-SCOPE-1129 (Tim
+      // 2026-11-29 "Cure the scoping", RULINGS MUSE-125-VERIFIED-1129 Part D):
+      // this ONE entry also passes when `finalized` appears in the text of a
+      // <code> or <pre> body inside the own-chain section of an HTML file.
+      // Steps: drop HTML comments, <script> and <style> bodies from the raw
+      // file; the own-chain section starts at the first <h1>-<h6> whose text
+      // matches OWN_CHAIN_SECTION and ends at the next heading of the same or
+      // higher level (or end of file); take each <code>/<pre> body in that
+      // section, drop its inner tags (so attributes never count), and test
+      // \bfinalized\b on that text only. No such heading, or a non-HTML file,
+      // means no code match. Every other required entry, every deny pattern
+      // and every other rule is untouched (prose-only).
+      let namedInCode = false;
+      if (label === 'names the finalized level' && /<h[1-6]\b/i.test(raw || '')) {
+        const clean = raw.replace(/<!--[\s\S]*?-->/g, ' ')
+          .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+          .replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+        const heads = [...clean.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)];
+        const start = heads.findIndex((h) => OWN_CHAIN_SECTION.test(h[2].replace(/<[^>]+>/g, ' ')));
+        if (start > -1) {
+          const level = Number(heads[start][1]);
+          const next = heads.slice(start + 1).find((h) => Number(h[1]) <= level);
+          const section = clean.slice(heads[start].index, next ? next.index : clean.length);
+          namedInCode = [...section.matchAll(/<(code|pre)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+            .some((m) => /\bfinalized\b/i.test(m[2].replace(/<[^>]+>/g, ' ')));
+        }
+      }
       if (!re.test(text) && !namedInCode && !anchorAllowed(rel, `missing:${label}`)) {
         out.push(`${rel}: ANCHOR-COPY own-chain section missing required statement: ${label}`);
       }

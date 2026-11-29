@@ -36,6 +36,14 @@ const CASES = [
   { name: 'RED control: finalized in neither prose nor code fails (today and after)', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled level') },
   { name: 'RED today / GREEN after FINALIZED-TAG-IN-CODE-1: finalized only inside <code>', pass: true, html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag (the <code>finalized</code> tag)') },
   { name: 'RED today / GREEN after FINALIZED-TAG-IN-CODE-1: finalized only inside <pre>', pass: true, html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<pre>--block finalized</pre>' },
+  // ANCHOR-64-GATE-SCOPE-1129 negatives (Tim 2026-11-29 "Cure the scoping",
+  // RULINGS MUSE-125-VERIFIED-1129 Part D): the own-chain prose is free of
+  // "finalized" and the word appears only outside a <code>/<pre> body of the
+  // own-chain section, so the required statement must still be missing.
+  { name: 'negative: finalized only in an attribute fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the <span data-cite="finalized-read">most settled block tag</span>') },
+  { name: 'negative: finalized only in an HTML comment fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<!-- finalized -->' },
+  { name: 'negative: finalized only in a <script> body fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<script>const tag = "finalized";</script>' },
+  { name: 'negative: finalized only in <code> in another section fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<h2>Binding format</h2><p>Read the <code>finalized</code> tag.</p>' },
 ];
 
 let bad = 0;
