@@ -38,6 +38,7 @@
       <li><a href="#pinned-roots">Pinned roots</a></li>
       <li><a href="#ocg">OpenChainGraph support</a></li>
       <li><a href="#own-chain">Anchor on your own chain</a></li>
+      <li><a href="#receipt-onchain">Check a receipt on Ethereum</a></li>
       <li><a href="#security">Security model</a></li>
       <li><a href="/llms.txt">llms.txt</a></li>
     </ul>
@@ -278,6 +279,95 @@ cast call 0x4200000000000000000000000000000000000021 \
     <p>
       <span data-cite="verifier-status">Anchor Suite verifies the Solana memo leg today. A Base check is not built yet.</span> <span data-cite="base-eas-address op-eas-address solana-memo-recipe">For
       a chain other than Base, Optimism or Solana, ask us.</span>
+    </p>
+
+    <h2 id="receipt-onchain">Check a receipt on Ethereum</h2>
+
+    <p>
+      <span data-cite="risc0-verifier-selector">A receipt that carries a risc0 Groth16 seal can be checked
+      against RISC Zero's deployed verifier contracts with one read-only call. The first four bytes of the
+      seal are a verifier selector; the VerifierRouter contract maps that selector to the verifier
+      implementation, and the implementation checks the proof against the image ID and the journal digest
+      you supply.</span>
+      <span data-cite="risc0-recipe-on-main-site">The complete recipe, including the journal digest
+      derivation and a worked example on a published receipt, lives on the main site:
+      <a href="https://docs.ainumbers.co/receipt-verification.html">docs.ainumbers.co/receipt-verification.html</a>.</span>
+    </p>
+
+    <h3>VerifierRouter addresses</h3>
+    <p>
+      <span data-cite="risc0-router-addresses">RISC Zero deploys a VerifierRouter on each chain, and the
+      router address is the only entry point a reader needs.</span> Source:
+      <a href="https://github.com/risc0/risc0-ethereum/blob/ef975bb00051f24b841e7357f587c7f9ce2fbf44/contracts/deployment.toml">risc0-ethereum <code>contracts/deployment.toml</code>, pinned commit <code>ef975bb0</code></a>.
+      Re-read that table on the day you run the check; treat any address copied from this page as a claim
+      to verify, not a constant.
+    </p>
+    <table>
+      <thead><tr><th>Chain</th><th>VerifierRouter</th></tr></thead>
+      <tbody>
+        <tr><td>Ethereum mainnet</td><td><code>0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319</code></td></tr>
+        <tr><td>Optimism</td><td><code>0x0b144e07a0826182b6b59788c34b32bfa86fb711</code></td></tr>
+        <tr><td>Base</td><td><code>0x0b144e07a0826182b6b59788c34b32bfa86fb711</code></td></tr>
+      </tbody>
+    </table>
+    <p>
+      <span data-cite="risc0-router-addresses">In the pinned table, Optimism and Base share one router
+      address, and Ethereum mainnet carries its own.</span>
+    </p>
+
+    <h3>The call</h3>
+    <p>
+      Illustrative sample, placeholders only, not output from a real terminal; fill in your own values.
+      The check is read-only: no wallet, nothing signed, no transaction.
+    </p>
+    <pre><code># Ask the router which verifier a selector routes to (recommended first step)
+cast call 0x&lt;router from the table&gt; \
+  "getVerifier(bytes4)(address)" 0x73c457ba --rpc-url YOUR_RPC
+
+# Verify the seal against your image ID and journal digest
+cast call 0x&lt;router from the table&gt; \
+  "verify(bytes,bytes32,bytes32)" \
+  0x&lt;260-byte seal: the 4-byte selector followed by the 256-byte Groth16 seal&gt; \
+  0x&lt;imageId, 32 bytes&gt; \
+  0x&lt;journalDigest, 32 bytes&gt; \
+  --rpc-url YOUR_RPC
+# Empty output means the proof verified; a revert means it did not.
+# A revert naming an unknown or removed selector is a routing answer,
+# not a verdict about your seal.</code></pre>
+
+    <h3>The selector and its offline derivation</h3>
+    <p>
+      <span data-cite="risc0-selector-0x73c457ba">Selector <code>0x73c457ba</code> is the risc0 Groth16 v3.0
+      parameter set, the set our published receipts are sealed under. A selector is the first four bytes of
+      the SHA-256 digest of the verifier parameters (the risc0 control root, the BN254 control ID and the
+      Groth16 verifying-key digest) under risc0's tagged-struct hashing, so it can be re-derived offline
+      from the parameters and compared against the selector table risc0-ethereum publishes.</span>
+    </p>
+
+    <h3>Verifiers get stopped and removed</h3>
+    <p>
+      <span data-cite="risc0-verifier-lifecycle">The Groth16 implementation behind a selector is stateless
+      and cannot be modified, but that is not the whole picture. Each deployment sits behind an
+      emergency-stop proxy whose guardian can trigger a permanent stop, and a selector the router's admin
+      removes can never be registered again. In the pinned deployment table (retrieved 2026-11-29), the
+      v3.0.0 generation that <code>0x73c457ba</code> routes to carries <code>stopped = true</code> on all
+      three chains above, and the newest Groth16 generation is v3.1.0, selector <code>0xe71e6620</code>.</span>
+      Confirm the routing live before you rely on a verdict, and derive the live state on the day you run
+      the check; no table on this page, here or on the main site, replaces that.
+    </p>
+
+    <h3>What a pass shows</h3>
+    <p>
+      <span data-cite="risc0-proves-what">A pass proves one thing: a RISC Zero Groth16 proof of this journal
+      verifies on the deployed verifier, under the parameter set the seal names, for the image ID and
+      journal digest you supplied. It does not say the rule is correct, that the tool that produced the
+      receipt is the one you meant to audit, or that the journal matches the current published policy;
+      those are checks against the published corpus, not against the chain.</span>
+      <span data-cite="risc0-not-built-here rpc-choice-visibility">Anchor Suite does not run this check for
+      you: the worker holds no key and sends no chain transaction, and this repo ships no Solidity. The call
+      is yours, from your machine, to an RPC endpoint you chose, and that endpoint sees the calldata you
+      send, image ID and journal digest included.</span> Read at the chain's most settled block tag, and
+      treat anything newer as pending. This is technical documentation, not legal advice.
     </p>
 
     <h2 id="security">Security model</h2>
