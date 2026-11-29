@@ -1149,6 +1149,33 @@ function isAllowedOtsCalendarUrl(urlString) {
 // MCP tool: upgrade_ots_proof
 // ---------------------------------------------------------------------------
 
+// OTS-CONFIRM-BITCOIN-TAG-1: a calendar response "confirms" only when its
+// bytes parse, under the relay's existing OTS parser (parseOtsPending — its
+// logic is untouched), to an attestation carrying the Bitcoin block-header
+// tag 0588960d73d71901. Calendars answer GET /timestamp/<commitment> with a
+// serialized timestamp SUBTREE, which has no detached-file header, so the
+// subtree is wrapped in the minimal header the parser expects (magic +
+// version byte + SHA-256 op + the proof's own file hash) before parsing.
+// Unparseable bytes, pending-only subtrees, empty bodies and bare HTTP 200s
+// all parse to no Bitcoin attestation → false (the proof stays pending). The
+// parser yields no block height, so none is surfaced.
+async function calendarBytesCarryBitcoinAttestation(bytes, fileHashHex) {
+  try {
+    const header = new Uint8Array(OTS_MAGIC.length + 2 + 32);
+    header.set(OTS_MAGIC, 0);
+    header[OTS_MAGIC.length] = 0x01; // standard version byte
+    header[OTS_MAGIC.length + 1] = 0x08; // SHA-256 hash op
+    header.set(hexToBytes(fileHashHex), OTS_MAGIC.length + 2);
+    const wrapped = new Uint8Array(header.length + bytes.length);
+    wrapped.set(header);
+    wrapped.set(bytes, header.length);
+    const parsed = await parseOtsPending(wrapped);
+    return parsed.completedBranches.length > 0;
+  } catch {
+    return false; // unparseable response bytes are never a confirmation
+  }
+}
+
 async function toolUpgradeOtsProof(args, callerIp, env) {
   let proofB64;
   if (typeof args.proof === 'string') {
@@ -1206,48 +1233,59 @@ async function toolUpgradeOtsProof(args, callerIp, env) {
     }
   }
 
-  // Try to upgrade each branch by querying its calendar. Only branches whose
+  // Try to confirm each branch by querying its calendar. Only branches whose
   // URL is on the pinned OTS calendar allowlist are ever fetched — anything
   // else is skipped with no network call (SSRF guard, see isAllowedOtsCalendarUrl).
-  let firstCompleted = null;
+  //
+  // OTS-CONFIRM-BITCOIN-TAG-1: a response confirms only when its bytes parse,
+  // under the relay's own OTS parser, to an attestation carrying the Bitcoin
+  // block-header tag 0588960d73d71901. A bare HTTP 200, an empty body, a stub,
+  // or a pending-only subtree is never confirmation — the tool keeps looking
+  // and otherwise reports pending.
+  let firstConfirmed = null;
   let anyAllowed = false;
   for (const { url, commitmentHex } of pendingBranches) {
     if (!isAllowedOtsCalendarUrl(url)) continue;
     anyAllowed = true;
+    let bytes = null;
     try {
       const res = await fetch(url + '/timestamp/' + commitmentHex, {
         method: 'GET',
         signal: AbortSignal.timeout(15_000),
       });
       if (res.ok) {
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (bytes.length > 0) {
-          firstCompleted = { url, commitmentHex, upgradeBytes: bytes };
-          break;
-        }
+        const body = await res.arrayBuffer();
+        if (body.byteLength > 0) bytes = new Uint8Array(body);
       }
     } catch { /* calendar timeout/unavailable — try next */ }
+    if (!bytes) continue;
+    if (await calendarBytesCarryBitcoinAttestation(bytes, fileHashHex)) {
+      firstConfirmed = { url };
+      break;
+    }
   }
 
   if (!anyAllowed) {
     return { error: 'No calendar URL in this proof is on the pinned OTS calendar allowlist.' };
   }
 
-  if (!firstCompleted) {
+  if (!firstConfirmed) {
     return { status: 'pending', calendar_urls: calendarUrls, proof_upgraded: false };
   }
 
   // Confirmation oracle, NOT an upgrade (ANCHOR-WORKER-OTS-FORMAT-FIX-1, choice
-  // (b)): the calendar confirmed the commitment reached Bitcoin, but the proof
-  // bytes below are the ORIGINAL pending bytes, unchanged — merging the
-  // calendar's returned timestamp subtree needs a full OTS client (`ots
-  // upgrade` or the OpenTimestamps library), which callers must run themselves.
+  // (b), tightened by OTS-CONFIRM-BITCOIN-TAG-1): "confirmed" means the
+  // calendar's returned bytes parsed to a Bitcoin block-header attestation —
+  // the anchored hash is anchored in a Bitcoin block header. The proof bytes
+  // below are the ORIGINAL pending bytes, unchanged — merging the calendar's
+  // returned timestamp subtree needs a full OTS client (`ots upgrade` or the
+  // OpenTimestamps library), which callers must run themselves.
   return {
     status: 'completed',
     calendar_urls: calendarUrls,
-    confirmed_by_calendar: firstCompleted.url,
+    confirmed_by_calendar: firstConfirmed.url,
     proof_upgraded: false,
-    note: 'calendar confirmed a Bitcoin attestation exists for this commitment; the returned proof is the original pending proof, unchanged — run a full OpenTimestamps client (e.g. `ots upgrade`) to merge the attestation into the file',
+    note: 'the calendar response parsed to a Bitcoin attestation (block-header tag 0588960d73d71901), so this hash is anchored in a Bitcoin block header; the returned proof is the original pending proof, unchanged — run a full OpenTimestamps client (e.g. `ots upgrade`) to merge the attestation into the file',
     binding: {
       type: 'opentimestamps',
       anchored_hash: 'sha256:' + fileHashHex,
@@ -1631,7 +1669,7 @@ const MCP_TOOLS = [
   {
     name: 'upgrade_ots_proof',
     description:
-      'Confirmation check only: query the OpenTimestamps calendar server(s) referenced in a pending OTS proof and report whether any of them confirms the proof reached Bitcoin. This tool does NOT modify the proof and does NOT merge a Bitcoin attestation into it — the returned proof is the original pending bytes, unchanged. To obtain a merged, upgraded .ots file, run a full OpenTimestamps client (e.g. `ots upgrade` or the OpenTimestamps library) against the proof. Returns status "completed" if any calendar confirms Bitcoin confirmation exists, or "pending" if not yet confirmed. Calendar timeouts are handled gracefully.',
+      'Confirmation check only: query the OpenTimestamps calendar server(s) referenced in a pending OTS proof and report whether any of their responses parses to a Bitcoin attestation (the OpenTimestamps Bitcoin block-header tag 0588960d73d71901), meaning the anchored hash is anchored in a Bitcoin block header. This tool does NOT modify the proof and does NOT merge a Bitcoin attestation into it — the returned proof is the original pending bytes, unchanged. To obtain a merged, upgraded .ots file, run a full OpenTimestamps client (e.g. `ots upgrade` or the OpenTimestamps library) against the proof. Returns status "completed" only when a calendar response parses to a Bitcoin block-header attestation; anything else — a bare HTTP 200, an empty or unparseable response, a pending-only response — reports "pending". Calendar timeouts are handled gracefully.',
     inputSchema: {
       type: 'object',
       properties: {

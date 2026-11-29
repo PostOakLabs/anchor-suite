@@ -214,7 +214,12 @@ function singleBranchProof(url) {
   return concatBytes(OTS_MAGIC, new Uint8Array([0x01, 0x08]), h, pendingBranch(url));
 }
 
-// 5a. Calendar confirms — honest completed report, bytes untouched.
+// 5a. Bare HTTP 200 with a 3-byte stub body (OTS-CONFIRM-BITCOIN-TAG-1): the
+// calendar answered, but the returned bytes carry no attestation of any kind.
+// "confirmed" is reported ONLY when the calendar's returned bytes parse, under
+// the relay's own OTS parser, to an attestation carrying the Bitcoin
+// block-header tag 0588960d73d71901 — a stub body is never that, and a bare
+// HTTP 200 is never confirmation. The stub reads pending.
 {
   const pinned = 'https://alice.btc.calendar.opentimestamps.org';
   const proof = singleBranchProof(pinned);
@@ -226,20 +231,13 @@ function singleBranchProof(url) {
   } finally {
     restoreFetch();
   }
-  check('confirming calendar → status completed',
-    result.status === 'completed', JSON.stringify(result));
-  check('confirming calendar → proof_upgraded:false (no merge claimed)',
+  check('3-byte stub response → status pending (bare HTTP 200 is never confirmation)',
+    result.status === 'pending', JSON.stringify(result));
+  check('3-byte stub response → proof_upgraded:false',
     result.proof_upgraded === false, JSON.stringify(result.proof_upgraded));
-  check('confirming calendar → confirmed_by_calendar names the calendar',
-    typeof result.confirmed_by_calendar === 'string' && result.confirmed_by_calendar === pinned,
-    JSON.stringify(result.confirmed_by_calendar));
-  check('confirming calendar → misleading completed_calendar field is gone',
-    !('completed_calendar' in result), JSON.stringify(Object.keys(result)));
-  check('confirming calendar → returned proof bytes are the ORIGINAL bytes unchanged',
-    result.binding?.proof === proofB64, '');
-  check('confirming calendar → note points at a full OTS client for the real upgrade',
-    typeof result.note === 'string' && /ots upgrade|OpenTimestamps client/.test(result.note),
-    JSON.stringify(result.note));
+  check('3-byte stub response → nothing confirmed (no confirmed_by_calendar, no completed binding)',
+    !('confirmed_by_calendar' in result) && !('binding' in result),
+    JSON.stringify(Object.keys(result)));
 }
 
 // 5b. Nothing confirms — honest pending report.
@@ -275,6 +273,72 @@ function singleBranchProof(url) {
     result.status === 'completed' && result.proof_upgraded === false && result.binding?.proof === proofB64,
     JSON.stringify(result));
   check('already-Bitcoin proof → no fetch attempted', fetchCalls.length === 0, '');
+}
+
+// 5d. POSITIVE fixture (OTS-CONFIRM-BITCOIN-TAG-1): the calendar's returned
+// bytes parse to an attestation carrying the Bitcoin block-header tag → the
+// proof reads confirmed (status completed).
+//
+// Source of the fixture bytes:
+//   - Tag 0588960d73d71901 is the OpenTimestamps Bitcoin block-header
+//     attestation tag (opentimestamps-python attestation.py BitcoinAttestation
+//     TAG). It is pinned in src/worker.mjs as OTS_BTC_HEX and above as
+//     OTS_BTC_AT; the row ruling is MUSE-123 / OTS-CONFIRM-BITCOIN-TAG.
+//   - A calendar GET /timestamp/<commitment> answers with a serialized
+//     timestamp SUBTREE (no detached-file header) whose terminal attestation
+//     is the Bitcoin one. The 0x00 + tag + varint + payload framing is the
+//     same framing the real captured alice/bob responses in this file
+//     (CAL_ALICE_HEX / CAL_BOB_HEX) use for their pending attestations.
+//   - The 40-byte payload follows this gate's own 5c fixture convention:
+//     8-byte block height + 32-byte block header, synthetic, offline.
+{
+  const pinned = 'https://alice.btc.calendar.opentimestamps.org';
+  const proof = singleBranchProof(pinned);
+  const proofB64 = Buffer.from(proof).toString('base64');
+  const heightBlock = new Uint8Array(40).fill(0xcd); // synthetic height+blockheader — offline fixture (5c convention)
+  stubFetch(async () => new Response(btcBranch(heightBlock), { status: 200 }));
+  let result;
+  try {
+    result = await toolUpgradeOtsProof({ proof: proofB64 }, '1.2.3.4', {});
+  } finally {
+    restoreFetch();
+  }
+  check('Bitcoin-attested calendar response → status completed (confirmed)',
+    result.status === 'completed', JSON.stringify(result));
+  check('Bitcoin-attested calendar response → confirmed_by_calendar names the calendar',
+    result.confirmed_by_calendar === pinned, JSON.stringify(result.confirmed_by_calendar));
+  check('Bitcoin-attested calendar response → proof_upgraded:false, returned bytes are the ORIGINAL bytes unchanged',
+    result.proof_upgraded === false && result.binding?.proof === proofB64, '');
+  check('Bitcoin-attested calendar response → note points at a full OTS client for the real upgrade',
+    typeof result.note === 'string' && /ots upgrade|OpenTimestamps client/.test(result.note),
+    JSON.stringify(result.note));
+}
+
+// 5e. NEGATIVE fixture (OTS-CONFIRM-BITCOIN-TAG-1): the calendar answered
+// HTTP 200, but its returned subtree carries only a PENDING attestation — no
+// Bitcoin attestation anywhere → the proof reads pending.
+//
+// Source of the fixture bytes: a pending calendar response uses the same
+// 0x00 + tag + varint + url framing as the terminal pending attestation of
+// the real captured alice response (CAL_ALICE_HEX), pending tag
+// 83dfe30d2ef90c8e — pinned above as OTS_PENDING_AT / worker.mjs
+// OTS_PENDING_HEX.
+{
+  const pinned = 'https://bob.btc.calendar.opentimestamps.org';
+  const proof = singleBranchProof(pinned);
+  const proofB64 = Buffer.from(proof).toString('base64');
+  stubFetch(async () => new Response(pendingBranch(pinned), { status: 200 }));
+  let result;
+  try {
+    result = await toolUpgradeOtsProof({ proof: proofB64 }, '1.2.3.4', {});
+  } finally {
+    restoreFetch();
+  }
+  check('pending-only calendar response → status pending',
+    result.status === 'pending', JSON.stringify(result));
+  check('pending-only calendar response → nothing confirmed (no confirmed_by_calendar)',
+    result.proof_upgraded === false && !('confirmed_by_calendar' in result),
+    JSON.stringify(Object.keys(result)));
 }
 
 // ---------------------------------------------------------------------------
