@@ -75,6 +75,27 @@ function buildSingleBranchProof(url) {
   return concatBytes(OTS_MAGIC, OTS_SHA256_TAG, hashBytes, buildPendingBranch(url));
 }
 
+// Bitcoin block-header attestation tag (OpenTimestamps) — the tag the confirm
+// rule (board row OTS-CONFIRM-BITCOIN-TAG-1, ruling MUSE-123) requires in the
+// calendar's returned bytes before reporting completed. Under that rule the
+// stub bodies this gate used to mock read `pending`, so the two checks that
+// assert a legitimate upgrade still completes (checks 1 and 6) mock a
+// Bitcoin-attested response instead — same construction as the parent row's
+// positive fixture in gate-ots-format section 5d, built here independently of
+// src/worker.mjs (like every builder in this file).
+const OTS_BTC_AT = hexToBytes('0588960d73d71901');
+
+// A calendar /timestamp answer is a serialized timestamp SUBTREE (no
+// detached-file header) whose terminal attestation is framed the same way
+// buildPendingBranch frames a pending one: 0x00 + 8-byte tag + varint +
+// payload. Payload convention is the parent fixture's: 40 synthetic bytes
+// (8-byte block height + 32-byte block header), offline.
+function buildBtcBranch(heightAndBlock) {
+  return concatBytes(new Uint8Array([0x00]), OTS_BTC_AT, shortVarint(heightAndBlock.length), heightAndBlock);
+}
+
+const HEIGHT_AND_BLOCK = new Uint8Array(40).fill(0xcd); // synthetic height+blockheader — offline fixture
+
 function toBase64(bytes) {
   return Buffer.from(bytes).toString('base64');
 }
@@ -103,7 +124,10 @@ function restoreFetch() {
 
 {
   const pinned = 'https://alice.btc.calendar.opentimestamps.org';
-  stubFetch(async () => new Response(new Uint8Array([0x01, 0x02, 0x03]), { status: 200 }));
+  // Bitcoin-attested mock (tag 0588960d73d71901): under the confirm rule a
+  // stub body reads pending, so this completed-expectation check mocks the
+  // attested construction (see the builders above / gate-ots-format 5d).
+  stubFetch(async () => new Response(buildBtcBranch(HEIGHT_AND_BLOCK), { status: 200 }));
   let result;
   try {
     result = await toolUpgradeOtsProof(
@@ -248,7 +272,10 @@ function restoreFetch() {
 {
   // Sanity: a passing limiter does not block the legitimate path.
   const pinned = 'https://bob.btc.calendar.opentimestamps.org';
-  stubFetch(async () => new Response(new Uint8Array([0x01]), { status: 200 }));
+  // Bitcoin-attested mock (tag 0588960d73d71901) — same reason as check 1:
+  // the confirm rule reads a stub body pending, so the legitimate-upgrade
+  // check mocks the attested construction (gate-ots-format 5d).
+  stubFetch(async () => new Response(buildBtcBranch(HEIGHT_AND_BLOCK), { status: 200 }));
   const env = { RELAY_LIMITER: { limit: async () => ({ success: true }) } };
   let result;
   try {
