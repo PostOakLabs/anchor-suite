@@ -159,6 +159,18 @@ const ANCHOR_DENY = [
   ['gasless', /\bgas[\s-]?(?:less|free)\b/gi],
   ['implied signer', /\b(?:signed\s+(?:timestamp|attestation|by\s+the\s+committer)|identifies\s+(?:who|the\s+(?:committer|signer|submitter|author))|proves\s+who\s+(?:wrote|stamped|submitted|committed))\b/gi],
   ['Base independent of Coinbase sequencer', /\bBase\b[^.]{0,80}\bindependent\b|\bindependent\b[^.]{0,80}\bBase\b/gi],
+  // ANCHOR-COPY-DENY-FINALITY-1 (Tim's ANCHOR-COPY-DENY-FINALITY-1129, ruling
+  // MUSE-128-VERIFIED-1129 "Add deny patterns (Recommended)"): the finality
+  // noun and accept/accepts/accepted/acceptance are Corda-convergence
+  // tripwires in own-chain copy. The noun only — "finalized"/"finalize" never
+  // match (ANCHOR_REQUIRED requires \bfinalized\b, and FINALIZED-TAG-IN-CODE-1
+  // tests the code case); <code>/<pre> bodies and tag attributes stay exempt
+  // through proseText() and the tag strip. Negation-aware like the entries
+  // above; a legitimate in-scope use gets an anchor-copy-allowlist.json entry
+  // with a reason (decision table: public/docs/index.html "accepts JSON as
+  // well as DER" — relay input formats, ALLOW).
+  ['finality claim', /\bfinality\b/gi],
+  ['accept/acceptance claim', /\baccept(?:s|ed|ance)?\b/gi],
 ];
 const NEGATION_BEFORE = /\b(?:not|no|never|without|isn['’]?t|aren['’]?t|nor|neither)\W+(?:\w+\W+){0,3}$/i;
 const ANCHOR_REQUIRED = [
