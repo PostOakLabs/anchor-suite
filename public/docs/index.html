@@ -39,6 +39,7 @@
       <li><a href="#ocg">OpenChainGraph support</a></li>
       <li><a href="#own-chain">Anchor on your own chain</a></li>
       <li><a href="#receipt-onchain">Check a receipt on Ethereum</a></li>
+      <li><a href="#pair-example">One digest, two reads</a></li>
       <li><a href="#security">Security model</a></li>
       <li><a href="/llms.txt">llms.txt</a></li>
     </ul>
@@ -401,6 +402,90 @@ cast call 0x&lt;router from the table&gt; \
       is yours, from your machine, to an RPC endpoint you chose, and that endpoint sees the calldata you
       send, image ID and journal digest included.</span> Read at the chain's most settled block tag, and
       treat anything newer as pending. This is technical documentation, not legal advice.
+    </p>
+
+    <h2 id="pair-example">Worked example: one journal digest, two reads</h2>
+
+    <p>
+      <span data-cite="art04-reference-receipt">The published receipt
+      <code>art-04-agent-identity-attestation-checker</code>, in
+      <a href="https://github.com/PostOakLabs/ainumbers/blob/main/chaingraph/kernels/fixtures/compute-proof/art-04-agent-identity-attestation-checker.receipt.json">the
+      public repository</a>, is a risc0 Groth16 receipt: image ID
+      <code>93c746e79afcf4b27f6d2a6da6cd142a4dd0da31f33d942f92b97344188526c5</code>, a 256-byte
+      seal, and a journal holding the tool's chaingraph version, its kernel digest and eight
+      check outcomes.</span>
+      <span data-cite="art04-journal-digest">Its journal digest is
+      <code>0x3a089ca010da4cc939c482b41b52b659a6ff177a2b82df91c64a774164bcd4be</code>: SHA-256
+      over the RFC 8785 canonical serialization of the journal (standard section 18.7), published
+      as <code>journal_contract.journal_digest</code> in the receipt's bundle and re-derivable
+      from the receipt alone.</span>
+      <span data-cite="risc0-recipe-on-main-site">The main-site recipe page derives it step by
+      step and shows the verify call for this receipt verbatim as run, observed 2026-09-03.</span>
+    </p>
+
+    <p>
+      Both checks of the two sections above read that one digest.
+      <span data-cite="base-eas-address eas-selectors">Read one asks the EAS predeploy whether the
+      digest has been recorded.</span>
+      <span data-cite="risc0-router-addresses risc0-verifier-selector risc0-selector-0x73c457ba">
+      Read two asks the Base VerifierRouter to verify the receipt's seal, a 260-byte argument
+      that starts with the 0x73c457ba selector the receipt's parameters route under.</span>
+      <span data-cite="risc0-not-built-here rpc-choice-visibility">Both reads are read-only: no
+      wallet, nothing signed, no transaction, and the RPC endpoint you pick sees both
+      queries.</span> Fill in your own RPC:
+    </p>
+    <pre><code># Read 1: has this journal digest been recorded on Base? (EAS timestamp read)
+cast call 0x4200000000000000000000000000000000000021 \
+  "getTimestamp(bytes32)(uint64)" \
+  0x3a089ca010da4cc939c482b41b52b659a6ff177a2b82df91c64a774164bcd4be \
+  --rpc-url YOUR_RPC --block finalized
+
+# Read 2: does the deployed verifier accept this receipt? (verify call, Base router)
+cast call 0x0b144e07a0826182b6b59788c34b32bfa86fb711 \
+  "verify(bytes,bytes32,bytes32)" \
+  0x73c457ba269ae7aae415f96f…505bc5b895e2e18 \
+  0x93c746e79afcf4b27f6d2a6da6cd142a4dd0da31f33d942f92b97344188526c5 \
+  0x3a089ca010da4cc939c482b41b52b659a6ff177a2b82df91c64a774164bcd4be \
+  --rpc-url YOUR_RPC
+# Empty output from read 2 means the proof verified; a revert means it did not.</code></pre>
+
+    <p>
+      <span data-cite="eas-gettimestamp-zero-unset eas-first-writer-revert">Read one returns 0
+      while nobody has recorded the digest, and the block time of the earliest record once a
+      record exists; stamping a digest that already has a record reverts, and no account is
+      recorded with the stamp.</span>
+      <span data-cite="wallet-signs-pays no-chain-submit">Recording it would be your own
+      transaction: your wallet signs and pays, and Anchor Suite never submits one.</span>
+      <span data-cite="risc0-recipe-on-main-site">The first argument of read two is truncated
+      here; the full calldata for this receipt, verbatim as run, is section 5 of the main-site
+      recipe page.</span>
+    </p>
+
+    <h3>What each read shows, kept separate</h3>
+    <p>
+      <span data-cite="risc0-proves-what risc0-verifier-lifecycle">Read two is a
+      proof-of-computation check: the deployed verifier verified a Groth16 proof of this journal
+      under the parameter set the seal names, for this image ID and this journal digest. It does
+      not show that the rule is correct, that the tool behind the receipt is the one you meant to
+      audit, or that the verifier will still be routable when you run it: the pinned deployment
+      table (retrieved 2026-11-29) shows the 0x73c457ba generation stopped on the chains it
+      lists.</span>
+    </p>
+    <p>
+      <span data-cite="ledger-ordering-anchor finalized-read rpc-choice-visibility">Read one is
+      ledger-ordering evidence: this journal digest was first recorded on the chain you queried
+      by the block time it returned, read from an RPC you chose at the <code>finalized</code> tag. The record
+      orders a hash on a ledger; it is not an RFC 3161 token and carries no qualified or eIDAS
+      status; it has no signer, and the RPC operator sees the digest you query. It does not show
+      when the computation ran.</span>
+      <span data-cite="art04-reference-receipt anyone-can-stamp-same-hash eas-first-writer-revert">
+      For this receipt that limit is concrete: the journal is small and its eight outcomes are
+      enumerable, so anyone holding the published receipt can derive the same digest and record
+      it first, whether or not any run happened. A stamp earlier than a run shows only that
+      someone recorded the digest by then.</span>
+      <span data-cite="base-sequencer-dependence">A Base record depends on Base's sequencer and
+      RPC operators and is not independent of them.</span>
+      This is technical documentation, not legal advice.
     </p>
 
     <h2 id="security">Security model</h2>
