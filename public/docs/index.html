@@ -431,7 +431,7 @@ cast call 0x0b144e07a0826182b6b59788c34b32bfa86fb711 \
     <h3>What each read shows, kept separate</h3>
     <p>
       <span data-cite="risc0-proves-what risc0-verifier-lifecycle">Read two is a
-      proof-of-computation check: the deployed verifier accepted a Groth16 proof of this journal
+      proof-of-computation check: the deployed verifier verified a Groth16 proof of this journal
       under the parameter set the seal names, for this image ID and this journal digest. It does
       not show that the rule is correct, that the tool behind the receipt is the one you meant to
       audit, or that the verifier will still be routable when you run it: the pinned deployment
@@ -441,7 +441,7 @@ cast call 0x0b144e07a0826182b6b59788c34b32bfa86fb711 \
     <p>
       <span data-cite="ledger-ordering-anchor finalized-read rpc-choice-visibility">Read one is
       ledger-ordering evidence: this journal digest was first recorded on the chain you queried
-      by the block time it returned, read from an RPC you chose at the finalized tag. The record
+      by the block time it returned, read from an RPC you chose at the <code>finalized</code> tag. The record
       orders a hash on a ledger; it is not an RFC 3161 token and carries no qualified or eIDAS
       status; it has no signer, and the RPC operator sees the digest you query. It does not show
       when the computation ran.</span>
