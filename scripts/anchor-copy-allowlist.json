@@ -1,4 +1,10 @@
 {
   "_comment": "ANCHOR-COPY-GATE-1. Each entry lets one banned phrase stand in one file, or waives one required own-chain statement via phrase \"missing:<label>\". file is repo-relative with forward slashes. reason is mandatory and should say why the phrase is not an overclaim.",
-  "entries": []
+  "entries": [
+    {
+      "file": "public/docs/index.html",
+      "phrase": "accepts",
+      "reason": "TSA table cell 'OpenSSF public-good; accepts JSON as well as DER' (line 120) documents which request formats the relay endpoint takes - input-format copy about a third-party TSA, not an acceptance or finality claim (ANCHOR-COPY-DENY-FINALITY-1 decision table ALLOW verdict, 2026-11-30)."
+    }
+  ]
 }

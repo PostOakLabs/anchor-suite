@@ -52,6 +52,17 @@ const CASES = [
   // Condition negative: a section naming only Ethereum needs no L2 caveat.
   { name: 'failing: L2 named, sequencer and challenge-window caveat missing', pass: false, expect: 'L2 sequencer and challenge-window caveat', html: GOOD_SECTION.replace(L2_CAVEAT, '') },
   { name: 'passing: Ethereum-only own-chain section needs no L2 caveat', pass: true, html: GOOD_SECTION.replace(L2_CAVEAT, '').replace('on Base yourself', 'on Ethereum yourself').replace('(Base)', '(Ethereum)') },
+  // ANCHOR-COPY-DENY-FINALITY-1 (Tim's ANCHOR-COPY-DENY-FINALITY-1129, muse
+  // vet MUSE-128-VERIFIED-1129): prose deny patterns for the finality noun and
+  // accept/accepts/accepted/acceptance. "finalized" never matches (it is
+  // REQUIRED prose); <code>/<pre> bodies and tag attributes stay exempt;
+  // negation skips; out-of-scope files are not deny-checked.
+  { name: 'failing: "settlement finality" in scope', pass: false, expect: 'finality claim', html: GOOD_SECTION + '<p>The settlement finality of the anchored record is guaranteed.</p>' },
+  { name: 'passing: "no finality claim" is negation-skipped', pass: true, html: GOOD_SECTION + '<p>This page makes no finality claim about the anchored record.</p>' },
+  { name: 'failing: "the verifier accepted the proof"', pass: false, expect: 'accept/acceptance claim', html: GOOD_SECTION + '<p>The verifier accepted the proof after the anchor landed.</p>' },
+  { name: 'passing: <input accept=".pdf"> attribute stays exempt', pass: true, html: GOOD_SECTION + '<p>Attach the document you want to stamp.</p><input type="file" accept=".pdf">' },
+  { name: 'passing: <code>finalized</code> and prose "finalized" never trip the finality deny', pass: true, html: GOOD_SECTION + '<p>The block counts as finalized once you check the <code>finalized</code> tag.</p>' },
+  { name: 'passing: out-of-scope "accepts a PDF" is not deny-checked', pass: true, html: '<p>This converter accepts a PDF and returns Markdown.</p>' },
 ];
 
 let bad = 0;
