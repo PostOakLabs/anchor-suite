@@ -196,6 +196,38 @@ openssl ts -verify \
       and stamp it before you do.
     </p>
 
+    <p>The chains named in this recipe, and how to read each one:</p>
+    <table>
+      <thead><tr><th>Chain</th><th>Settlement</th><th>What orders the hash</th><th>Block tag to read</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Ethereum L1</td>
+          <td>the chain itself, no sequencer</td>
+          <td>Ethereum consensus directly</td>
+          <td><code>finalized</code> (not covered by this recipe yet)</td>
+        </tr>
+        <tr>
+          <td>Base</td>
+          <td>Ethereum, via an OP Stack rollup</td>
+          <td>the Base sequencer, before the record posts to Ethereum</td>
+          <td><code>finalized</code>, after the challenge window</td>
+        </tr>
+        <tr>
+          <td>Optimism</td>
+          <td>Ethereum, via an OP Stack rollup</td>
+          <td>the Optimism sequencer, before the record posts to Ethereum</td>
+          <td><code>finalized</code>, after the challenge window</td>
+        </tr>
+        <tr>
+          <td>Solana</td>
+          <td>the chain itself, no sequencer</td>
+          <td>the Solana leader schedule</td>
+          <td><code>finalized</code> commitment</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Ordered by settlement layer (Ethereum L1 first), then alphabetically.</p>
+
     <h3>Base and Optimism: EAS <code>timestamp(bytes32)</code></h3>
     <p>
       <span data-cite="base-eas-address op-eas-address">Both chains carry the Ethereum Attestation Service as a predeploy at
@@ -212,6 +244,7 @@ openssl ts -verify \
       <code>timestamp(bytes32 data) returns (uint64)</code> and
       <code>getTimestamp(bytes32 data) returns (uint64)</code>, from
       <a href="https://github.com/ethereum-attestation-service/eas-contracts/blob/master/contracts/IEAS.sol">IEAS.sol</a>.</span>
+      Ethereum L1 also has the EAS contract, at a different (non-predeploy) address, so it is not covered by this recipe yet.
     </p>
     <p><span data-cite="tested-read">The read was checked against the first EAS timestamps on Base Sepolia and Base mainnet. The write step is shown from real third-party transactions and a simulated call to the contract; Anchor Suite has not sent a transaction itself,</span> <span data-cite="wallet-signs-pays">and your wallet signs and pays.</span> Illustrative sample with placeholders only, not output from a real transaction; fill in your own values:</p>
     <pre><code># Illustrative sample, placeholders only
@@ -264,7 +297,7 @@ cast call 0x4200000000000000000000000000000000000021 \
       records this hash by block N. It is not an RFC 3161 timestamp and not a qualified timestamp,</span> <span data-cite="rpc-choice-visibility">and checking it needs an RPC endpoint you choose: the verifier picks the RPC endpoint you give it, and that RPC operator sees the hash you query.</span> <span data-cite="finalized-read">Read at
       the chain's most settled block tag (the <code>finalized</code> tag), and treat anything newer as pending.</span> <span data-cite="anyone-can-stamp-same-hash">Do not read an EAS
       timestamp as showing who recorded the hash.</span> <span data-cite="eas-stores-hash-time-only">The EAS contract stores only a time against the hash: the first writer wins, so the earliest record of a hash is the one that counts.</span> <span data-cite="anyone-can-stamp-same-hash">Anyone could have written the same hash.</span>
-      <span data-cite="base-sequencer-dependence">A Base record depends on Base's sequencer and RPC operators and is not independent of them.</span>
+      <span data-cite="base-sequencer-dependence">On Base and Optimism the sequencer orders your transaction before it is posted to Ethereum, and a withdrawal-style challenge window applies, so read at the chain's <code>finalized</code> tag and treat anything earlier as pending. A Base or Optimism record depends on that sequencer and the chain's RPC operators and is not independent of them.</span>
       This is technical documentation, not legal advice.
     </p>
 
@@ -277,7 +310,7 @@ cast call 0x4200000000000000000000000000000000000021 \
 
     <h3>Verifying</h3>
     <p>
-      <span data-cite="verifier-status">Anchor Suite verifies the Solana memo leg today. A Base check is not built yet.</span> <span data-cite="base-eas-address op-eas-address solana-memo-recipe">For
+      <span data-cite="verifier-status">Anchor Suite verifies the Solana memo leg today. A Base or Optimism check is not built yet.</span> <span data-cite="base-eas-address op-eas-address solana-memo-recipe">For
       a chain other than Base, Optimism or Solana, ask us.</span>
     </p>
 

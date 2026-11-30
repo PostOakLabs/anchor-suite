@@ -13,7 +13,9 @@ const GATE = join(dirname(fileURLToPath(import.meta.url)), 'check-copy.mjs');
 const GOOD_SECTION = `<h2>Anchor on your own chain</h2>
 <p>Record the receipt hash on Base yourself; your wallet signs and pays. The page names the chain (Base) and checks the finalized level.
 This is ledger ordering, first writer wins, and the verifier picks the RPC. The chosen RPC operator sees the queried hash.
-This is not legal advice and it is not a qualified timestamp.</p>`;
+This is not legal advice and it is not a qualified timestamp. On Base and Optimism the sequencer orders your transaction before it is posted to Ethereum, and a withdrawal-style challenge window applies.</p>`;
+
+const L2_CAVEAT = ' On Base and Optimism the sequencer orders your transaction before it is posted to Ethereum, and a withdrawal-style challenge window applies.';
 
 const CASES = [
   { name: 'passing: full caveat set, negated banned phrase', pass: true, html: GOOD_SECTION },
@@ -44,6 +46,12 @@ const CASES = [
   { name: 'negative: finalized only in an HTML comment fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<!-- finalized -->' },
   { name: 'negative: finalized only in a <script> body fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<script>const tag = "finalized";</script>' },
   { name: 'negative: finalized only in <code> in another section fails', pass: false, expect: 'finalized level', html: GOOD_SECTION.replace('checks the finalized level', 'checks the most settled block tag') + '<h2>Binding format</h2><p>Read the <code>finalized</code> tag.</p>' },
+  // ANCHOR-NEUTRALITY-EDIT-1 (patchlist section 5a): Base or Optimism named in an
+  // own-chain section requires the L2 sequencer and challenge-window caveat. Red
+  // control: the caveat absent while an L2 is named fails with the new label.
+  // Condition negative: a section naming only Ethereum needs no L2 caveat.
+  { name: 'failing: L2 named, sequencer and challenge-window caveat missing', pass: false, expect: 'L2 sequencer and challenge-window caveat', html: GOOD_SECTION.replace(L2_CAVEAT, '') },
+  { name: 'passing: Ethereum-only own-chain section needs no L2 caveat', pass: true, html: GOOD_SECTION.replace(L2_CAVEAT, '').replace('on Base yourself', 'on Ethereum yourself').replace('(Base)', '(Ethereum)') },
 ];
 
 let bad = 0;
