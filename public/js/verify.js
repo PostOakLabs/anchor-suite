@@ -3,10 +3,13 @@
 // All verification is client-side, and none of it depends on a "first load":
 // RFC 3161 binding checks, Merkle inclusion proofs, OCG artifact checks and
 // the checks of a completed Sigsum binding compute over the bytes in hand and
-// contact nothing at any time. Three paths contact the network from the
+// contact nothing at any time. Four paths contact the network from the
 // browser, and none of them ever sends the dropped file or its hash: a
 // solana-memo binding is read from a Solana RPC endpoint the user chooses
-// (OCG §20.4); OTS verification contacts the calendars named in the proof
+// (OCG §20.4); an evm-eas-timestamp binding is read from an Ethereum JSON-RPC
+// endpoint the user chooses (eth_chainId, then eth_call getTimestamp(bytes32)
+// at finalized, only at the contract allowlisted for its chain); OTS
+// verification contacts the calendars named in the proof
 // (looking for a Bitcoin upgrade of a pending proof) plus a block explorer
 // for the Bitcoin header check; and a pending Sigsum binding's inclusion
 // check reads this site's /relay/sigsum/ proxy. The bytes of the last
@@ -21,6 +24,7 @@ import { saveToLibrary } from '/lib/library-bridge.mjs';
 import { verifyMerkleInclusion } from '/lib/merkle.mjs';
 import { verifySigsumBinding, upgradeSigsumBinding } from '/lib/sigsum.mjs';
 import { verifySolanaMemoBinding } from '/lib/solana.mjs';
+import { verifyEvmEasBinding } from '/lib/evm.mjs';
 
 // ---- DOM helpers ----------------------------------------------------------
 
@@ -172,6 +176,8 @@ async function verifyBindings(bindings) {
       addSigsumPendingCard(b);
     } else if (b.type === 'solana-memo') {
       await addSolanaMemoCard(b);
+    } else if (b.type === 'evm-eas-timestamp') {
+      await addEvmEasCard(b);
     } else {
       addCard(b.type || 'Unknown', 'fail', ['Unsupported binding type: ' + b.type], []);
     }
@@ -315,6 +321,64 @@ async function addSolanaMemoCard(b) {
   if (r.ok) {
     addCard(label, 'ok',
       ['Committed at slot ' + r.slot + ' (finalized) by signer ' + (b.signer || '?').slice(0, 8) + '…',
+        ...r.caveats],
+      details);
+  } else {
+    addCard(label, 'fail', r.reasons, details);
+  }
+}
+
+// ---- EVM EAS timestamp card --------------------------------------------------
+// The other binding type with no offline path: the stored time is read from a
+// user-chosen Ethereum JSON-RPC endpoint, only at the contract allowlisted for
+// the binding's chain. The card states exactly what the binding proves and
+// what it never claims: a time against a hash, first writer wins, no signer,
+// one chain's ledger ordering (class single-chain-ledger, never presented as
+// a second trust root or as independent corroboration).
+
+function evmEasIso(ts) {
+  return Number.isInteger(ts) ? new Date(ts * 1000).toISOString() : 'n/a';
+}
+
+async function addEvmEasCard(b) {
+  const chainLabel = b.chain_id === 1 ? 'Ethereum mainnet'
+    : b.chain_id === 10 ? 'Optimism'
+    : b.chain_id === 8453 ? 'Base mainnet'
+    : b.chain_id === 84532 ? 'Base Sepolia'
+    : 'chain_id ' + (b.chain_id ?? 'unknown');
+  const label = 'EAS timestamp (' + chainLabel + ')';
+
+  const rpc = (el('evm-rpc')?.value || '').trim();
+  if (!rpc) {
+    addCard(label, 'fail',
+      ['An evm-eas-timestamp binding requires an Ethereum JSON-RPC endpoint to verify. Enter one under "EAS timestamp bindings" above, then verify again.'],
+      ['Hash: ' + b.anchored_hash, 'Chain: ' + chainLabel, 'Contract: ' + (b.contract || 'n/a')]);
+    return;
+  }
+
+  let r;
+  try {
+    r = await verifyEvmEasBinding(b, { rpcUrl: rpc });
+  } catch (e) {
+    addCard(label, 'fail', ['Verification error: ' + e.message], ['Hash: ' + b.anchored_hash]);
+    return;
+  }
+
+  const details = [
+    'Hash: ' + b.anchored_hash,
+    'Chain: ' + chainLabel + ' (chain_id ' + b.chain_id + ', eth_chainId confirmed by the RPC)',
+    'Contract: ' + (r.contract || b.contract || 'n/a') + ' (the address allowlisted for this chain)',
+    'Stored time: ' + evmEasIso(r.timestamp) + ' (on-chain first-writer time, read at the finalized block tag)',
+    'Binding claims: ' + evmEasIso(b.timestamp),
+    'tx_hash: ' + (b.tx_hash || 'n/a') + ' / block_number: ' + (b.block_number ?? 'n/a') + ' (carried metadata, not re-read)',
+    'RPC: ' + (r.rpc || rpc),
+    'Class: single-chain-ledger (one chain ledger ordering; bindings on the same chain share one trust root)',
+    'Trust: ledger-ordering anchor like a Bitcoin OpenTimestamps commitment. No signer exists: the contract stores a time against a hash and nothing else, the earliest stamp wins and is never overwritten, and anyone can stamp any hash. The RPC and the chain operators are trusted for this read; it is not an RFC 3161 token and carries no eIDAS status.',
+  ];
+
+  if (r.ok) {
+    addCard(label, 'ok',
+      ['Hash stamped on-chain no later than ' + evmEasIso(r.timestamp) + ' (finalized, first-writer time)',
         ...r.caveats],
       details);
   } else {
