@@ -139,6 +139,7 @@ const GATES = [
   { file: 'check-credits-coverage.mjs', args: ['anchor-suite'] },
   { file: 'gen-credits.mjs', args: ['anchor-suite', '--check'] },
   'check-secrets.mjs',
+  'smoke-tsa.selftest.mjs',
   'gate-tst-verify.mjs',
   'gate-solana-memo.mjs',
   'gate-verify-assertion.mjs',
