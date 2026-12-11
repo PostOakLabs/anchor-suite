@@ -9,17 +9,22 @@
 //                     CORS. Used post-deploy and on the schedule.
 //
 // Exit discipline:
-//   Third-party outage (HTTP error, timeout, TSA rejection)  -> provider marked
-//   "degraded" in public/status/tsa-health.json, exit 0.
-//   Relay or code failure (relay 4xx/5xx of our own making, missing CORS,
-//   a well-formed timestamp reply that fails pinned-root verification)
-//   -> exit 1, which blocks deploy.
+//   Third-party outage (upstream status passed through the relay with its
+//   "Timestamp authority returned HTTP n." body, relay 5xx/504, timeout, TSA
+//   rejection) -> provider marked "degraded" (with detail + since date) in
+//   public/status/tsa-health.json, exit 0 while under the age cap.
+//   Relay or code failure (relay's own 400/404/405/413/415/429, a 200 with the
+//   wrong content-type, missing CORS, a well-formed timestamp reply that fails
+//   pinned-root verification) -> exit 1, which blocks deploy.
+//   Age cap: in the scheduled run (--relay, health written) a provider degraded
+//   for more than SMOKE_DEGRADED_CAP_DAYS (default 7) fails the job with a
+//   named "ESCALATION <provider>: degraded since <date>" message.
 //
 // Flags: --relay, --no-write (skip health-file write)
 
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { createHash, randomBytes } from 'crypto';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, join } from 'path';
 import { pkijs, asn1js } from '../public/vendor/pkijs.bundle.mjs';
 
@@ -168,6 +173,72 @@ async function fetchWithRetry(url, init, attempts = 2) {
   throw lastErr;
 }
 
+// ---------------- classification + escalation (pure; see smoke-tsa.selftest.mjs) ----------------
+
+// Statuses the relay worker emits for caller mistakes (404 unknown path, 405
+// non-POST, 415 wrong content-type, 400 empty, 413 oversize, 429 rate limit).
+const RELAY_OWN_STATUSES = [400, 404, 405, 413, 415, 429];
+// The relay forwards an upstream non-2xx status verbatim with this fixed body
+// (src/worker.mjs handleRelay), which is how an upstream 400/404/429 passthrough
+// is told apart from the relay's own rejection of the same status.
+const UPSTREAM_PASSTHROUGH_BODY = /^Timestamp authority returned HTTP \d{3}\./;
+
+export const DEFAULT_DEGRADED_CAP_DAYS = 7;
+
+// Classify a relayed response that was NOT a 200 application/timestamp-reply.
+//   'own-code'  -> our relay or client misbehaved: deploy-blocking
+//   'upstream'  -> the third-party TSA failed: degraded, subject to the age cap
+export function classifyRelayFailure({ status, contentType, bodyText }) {
+  if (status === 200) {
+    // The relay forces application/timestamp-reply on every upstream 2xx, so a
+    // 200 with anything else is a relay or platform fault, not a TSA outage.
+    return { klass: 'own-code', detail: `relay answered 200 with content-type ${contentType || 'none'} (expected application/timestamp-reply)` };
+  }
+  if (UPSTREAM_PASSTHROUGH_BODY.test(String(bodyText || '').trim())) {
+    return { klass: 'upstream', detail: `upstream failure via relay: HTTP ${status}` };
+  }
+  if (RELAY_OWN_STATUSES.includes(status)) {
+    return { klass: 'own-code', detail: `relay rejected our request: HTTP ${status}` };
+  }
+  return { klass: 'upstream', detail: `upstream failure via relay: HTTP ${status}` };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isoDay = (now) => new Date(now).toISOString().slice(0, 10);
+
+// Merge this run's results over the previous health file. Providers absent from
+// this run keep their prior entry (no history is dropped). A degraded provider
+// carries `detail` and a `since` date that is preserved while it stays degraded.
+export function mergeHealth(prev, results, now = Date.now()) {
+  const health = { ...(prev || {}) };
+  for (const [key, r] of Object.entries(results)) {
+    const status = r.blocking ? 'degraded' : r.status;
+    const entry = { status };
+    if (r.calendars_ok !== undefined) entry.calendars_ok = r.calendars_ok;
+    if (status === 'degraded') {
+      const text = r.blocking || r.detail;
+      if (text) entry.detail = text;
+      const before = prev?.[key];
+      entry.since = before?.status === 'degraded' && before.since ? before.since : isoDay(now);
+    }
+    health[key] = entry;
+  }
+  return health;
+}
+
+// Names every provider degraded for more than capDays.
+export function findEscalations(health, now = Date.now(), capDays = DEFAULT_DEGRADED_CAP_DAYS) {
+  const out = [];
+  for (const [key, e] of Object.entries(health || {})) {
+    if (e?.status !== 'degraded' || !e.since) continue;
+    const ageDays = Math.floor((now - Date.parse(e.since + 'T00:00:00Z')) / DAY_MS);
+    if (ageDays > capDays) {
+      out.push(`${key}: degraded since ${e.since} (${ageDays} days, cap ${capDays})${e.detail ? ': ' + e.detail : ''}`);
+    }
+  }
+  return out;
+}
+
 // ---------------- providers ----------------
 
 const results = {}; // key -> { status: 'ok'|'degraded', detail, blocking?: string }
@@ -201,12 +272,11 @@ async function rfc3161Provider(key, { directUrl, relayPath, rootName, chainName 
   }
 
   if (via === 'relay') {
-    // Our worker only emits these for caller mistakes; upstream failures pass
-    // the upstream status through with a plain body. Distinguish by status.
-    if ([400, 404, 405, 413, 415, 429].includes(res.status)) {
-      return { status: 'degraded', blocking: `relay rejected our request: HTTP ${res.status}`, via };
-    }
-    return { status: 'degraded', detail: `upstream failure via relay: HTTP ${res.status}`, via };
+    const text = await res.text().catch(() => '');
+    const c = classifyRelayFailure({ status: res.status, contentType: ct, bodyText: text });
+    return c.klass === 'own-code'
+      ? { status: 'degraded', blocking: c.detail, via }
+      : { status: 'degraded', detail: c.detail, via };
   }
   return { status: 'degraded', detail: `HTTP ${res.status} (${ct || 'no content-type'})`, via };
 }
@@ -271,6 +341,7 @@ async function otsProvider() {
 
 // ---------------- run ----------------
 
+async function main() {
 console.log(`smoke-tsa: mode=${RELAY_MODE ? 'relay' : 'direct'}  hash=sha256:${TEST_HASH.toString('hex')}`);
 
 if (RELAY_MODE) {
@@ -327,17 +398,25 @@ for (const [key, r] of Object.entries(results)) {
   if (r.blocking) blocking.push(`${key}: ${r.blocking}`);
 }
 
+let health = null;
 if (WRITE_HEALTH) {
-  // No timestamp on purpose: the scheduled workflow commits this file only
-  // when provider status actually changes, so the diff must be meaningful.
-  const health = {};
-  for (const [key, r] of Object.entries(results)) {
-    health[key] = { status: r.blocking ? 'degraded' : r.status };
-    if (r.calendars_ok !== undefined) health[key].calendars_ok = r.calendars_ok;
-  }
+  // No run timestamp on purpose: the scheduled workflow commits this file only
+  // when something meaningful changes. A degraded provider carries a `since`
+  // date (preserved while it stays degraded) and a stable `detail`.
+  let prev = null;
+  try { prev = JSON.parse(readFileSync(HEALTH_PATH, 'utf8')); } catch { /* first run */ }
+  health = mergeHealth(prev, results);
   mkdirSync(dirname(HEALTH_PATH), { recursive: true });
   writeFileSync(HEALTH_PATH, JSON.stringify(health, null, 2) + '\n');
   console.log(`\nhealth written: ${HEALTH_PATH}`);
+}
+
+// Age cap: only the scheduled run (--relay, health written) escalates, so a
+// permanently dead CA cannot stay a diagnostic forever, while deploy-time
+// smoke runs are not blocked by a long-running third-party outage.
+if (RELAY_MODE && health) {
+  const cap = Number(process.env.SMOKE_DEGRADED_CAP_DAYS || DEFAULT_DEGRADED_CAP_DAYS);
+  for (const msg of findEscalations(health, Date.now(), cap)) blocking.push(`ESCALATION ${msg}`);
 }
 
 if (blocking.length) {
@@ -345,4 +424,7 @@ if (blocking.length) {
   process.exit(1);
 }
 const degraded = Object.entries(results).filter(([, r]) => r.status !== 'ok').map(([k]) => k);
-console.log(degraded.length ? `\ndegraded (third-party, non-blocking): ${degraded.join(', ')}` : '\nall providers green');
+console.log(degraded.length ? `\ndegraded (third-party, non-blocking, under the age cap): ${degraded.join(', ')}` : '\nall providers green');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

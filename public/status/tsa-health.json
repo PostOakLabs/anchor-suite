@@ -9,7 +9,8 @@
     "status": "ok"
   },
   "freetsa": {
-    "status": "degraded"
+    "status": "degraded",
+    "since": "2026-12-07"
   },
   "github": {
     "status": "ok"
