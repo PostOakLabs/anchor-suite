@@ -12,7 +12,7 @@ Re-run `node scripts/fetch-roots.mjs` to refresh, then update this table. The CI
 | `sigstore-tsa-root.pem` | Sigstore TSA (self-signed root, tail of the chain) | https://timestamp.sigstore.dev/api/v1/timestamp/certchain | `bf6960b216d500905b7f71129be406a60a38a3dd34eea82fad5b36cc22dbb03f` | 2035-04-06 |
 | `sigstore-tsa-certchain.pem` | Sigstore TSA (full chain, leaf to root) | https://timestamp.sigstore.dev/api/v1/timestamp/certchain | `16a57780dbc92f75ba62ff6cd740f7a6d11c458f985e75cf879d07681928d421` | leaf rotates |
 | `github-tsa-root.pem` | GitHub TSA ("GitHub, Inc. Internal Services Root") | https://timestamp.githubapp.com/api/v1/timestamp/certchain | `6d6734c76d4280033315c30f63d20b7a8d5d4dd6d77c7446b08c93443beec26e` | 2033-08-04 |
-| `github-tsa-certchain.pem` | GitHub TSA (full chain, leaf to root) | https://timestamp.githubapp.com/api/v1/timestamp/certchain | `7acc40bef5e7ca371780ceaedcd50d0675d15559649cbcc0fb5c91ae6bcf1244` | leaf rotates |
+| `github-tsa-certchain.pem` | GitHub TSA (full chain, leaf to root) | https://timestamp.githubapp.com/api/v1/timestamp/certchain | `244e4988946f5ee115e544afc448de53f12be6a5af11e63b0c62d01a4af443ae` | leaf rotates; refreshed 2026-12-22, adds GitHub's new intermediate and leaf, earlier certificates kept |
 
 Notes:
 

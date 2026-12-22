@@ -7,7 +7,7 @@
 //
 // Usage: node scripts/fetch-roots.mjs
 
-import { writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs';
 import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -199,8 +199,24 @@ async function stampCerts(url) {
     blocks = certs.map((c) => derToPem(certDer(c)));
     source = 'https://timestamp.githubapp.com/api/v1/timestamp (certificates in a certReq=true TST response)';
   }
-  save('github-tsa-certchain.pem', blocks.join(''), source);
-  save('github-tsa-root.pem', pickRoot(blocks), source + ' (self-signed tail of the chain)');
+  // GitHub rotates its signing certificates. Keep every certificate already
+  // pinned so older receipts still verify, add the ones the published chain
+  // has that we lack (matched by SHA-256 of the DER), and keep the root once, last.
+  const root = pickRoot(blocks);
+  const idOf = (b) => sha256(pemToDer(b));
+  const rootId = idOf(root);
+  const kept = [];
+  const seen = new Set([rootId]);
+  const existingPath = join(ROOTS_DIR, 'github-tsa-certchain.pem');
+  const existing = existsSync(existingPath) ? pemBlocks(readFileSync(existingPath, 'utf8')) : [];
+  for (const b of [...existing, ...blocks]) {
+    const id = idOf(b);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    kept.push(b);
+  }
+  save('github-tsa-certchain.pem', [...kept, root].join(''), source);
+  save('github-tsa-root.pem', root, source + ' (self-signed tail of the chain)');
 }
 
 // Constants module for the pages and the smoke harness.
