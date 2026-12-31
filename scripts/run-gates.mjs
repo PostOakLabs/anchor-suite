@@ -141,6 +141,7 @@ const GATES = [
   'check-secrets.mjs',
   'gate-tst-verify.mjs',
   'gate-solana-memo.mjs',
+  'gate-eas-timestamp.mjs',
   'gate-verify-assertion.mjs',
   'gate-merkle-batch.mjs',
   'gate-batch-inclusion-roundtrip.mjs',
